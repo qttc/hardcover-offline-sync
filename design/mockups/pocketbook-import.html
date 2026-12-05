@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Импорт PocketBook</title>
+<title>PocketBook Import</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Serif:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="kit.css">
 </head>
@@ -12,11 +12,11 @@
 <div class="device" id="device"></div>
 
 <aside class="side">
-  <h2>Импорт библиотеки PocketBook</h2>
-  <p class="lead">v1.5, разовый поток. Книги, прочитанные в штатной читалке до перехода на KOReader. Библиотека реальная (с устройства), данные Hardcover условные. В макете 3 карточки из 39.</p>
+  <h2>PocketBook library import</h2>
+  <p class="lead">v1.5, a one-time flow. Books read in the stock reader before the move to KOReader. The library is real (from the device), Hardcover data is illustrative. The mockup shows 3 cards of 39. The import screens have no strings in the code yet; the card uses the code's strings.</p>
   <ol id="nav"></ol>
   <div class="note" id="note"></div>
-  <p class="legend">Кнопки на экране кликабельны. Стрелки ← → листают экраны. <a href="../index.html">Все макеты</a></p>
+  <p class="legend">Buttons on the screen are clickable. The ← → arrows flip screens. <a href="../index.html">All mockups</a></p>
 </aside>
 
 <script src="kit.js"></script>
@@ -26,24 +26,24 @@ const { titlebar, buttons, item } = Kit;
 
 const TOTAL = 39, TOTAL_READ = 30, TOTAL_DNF = 9, MERGED = 4;
 const BOOKS = [
-  { title: "Тени истины", author: "Брендон Сандерсон", series: "Двурожденные #2", isbn: true,
-    read: 355, pages: 355, start: "≈ 04.10.25", end: "09.10.25", last: "09.10.25",
-    suggest: "read", why: "Отмечена прочитанной 09.10.2025. Начало ≈ окончание предыдущей книги",
-    hc: { title: "Тени истины", year: 2015, edition: "Электронная книга, рус.", pages: 383, method: "isbn" } },
-  { title: "Холодное железо", author: "Джо Аберкромби", series: "Земной Круг", isbn: true,
-    read: 642, pages: 1720, start: "≈ 12.04.26", end: null, last: "25.07.26",
-    suggest: "dnf", why: "37%, не открывалась больше 4 месяцев",
-    hc: { title: "Холодное железо", year: 2023, edition: "Электронная книга, рус.", pages: 544, method: "isbn" } },
-  { title: "Архимаг", author: "Александр Рудазов",
-    read: 4303, pages: 4303, start: null, end: "30.03.25", last: "30.03.25",
-    suggest: "read", why: "Отмечена прочитанной 30.03.2025. Начало неизвестно: предыдущей книги нет",
-    hc: { title: "Архимаг", year: 2009, edition: "Без издания", pages: null, method: "title" } },
+  { title: "Shadows of Self", author: "Brandon Sanderson", series: "Mistborn: Wax and Wayne #2", isbn: true,
+    read: 355, pages: 355, start: "≈04.10.2025", end: "09.10.2025", last: "09.10.2025",
+    suggest: "read", why: "Marked as read in PocketBook",
+    hc: { title: "Shadows of Self", year: 2015, edition: "Ebook", pages: 383, method: "isbn" } },
+  { title: "Cold Iron", author: "Joe Abercrombie", series: "The Circle of the World", isbn: true,
+    read: 642, pages: 1720, start: "≈12.04", end: null, last: "25.07",
+    suggest: "dnf", why: "Read 37%, not opened for 133 days",
+    hc: { title: "Cold Iron", year: 2023, edition: "Ebook", pages: 544, method: "isbn" } },
+  { title: "Archmage", author: "Alexander Rudazov",
+    read: 4303, pages: 4303, start: null, end: "30.03.2025", last: "30.03.2025",
+    suggest: "read", why: "Marked as read in PocketBook",
+    hc: { title: "Archmage", year: 2009, edition: "No edition selected", pages: null, method: "title" } },
 ].map(b => ({ ...b, src: "pb" }));
 const OTHERS = [
-  ["Путь королей", "Брендон Сандерсон", "2025"],
-  ["Слова сияния", "Брендон Сандерсон", "2025"],
-  ["Давший клятву", "Брендон Сандерсон", "2025"],
-  ["Первый закон", "Джо Аберкромби", "12.04.26"],
+  ["The Way of Kings", "Brandon Sanderson", "2025"],
+  ["Words of Radiance", "Brandon Sanderson", "2025"],
+  ["Oathbringer", "Brandon Sanderson", "2025"],
+  ["The First Law", "Joe Abercrombie", "12.04"],
 ];
 const books = BOOKS.map(Card.initial);
 let isbnAuto = true;
@@ -52,97 +52,95 @@ const blockedCount = () => BOOKS.filter((b, i) => Card.blocked(b, books[i])).len
 const sentCount = () => TOTAL - blockedCount();
 
 function renderIntro() {
-  return titlebar("Импорт PocketBook", "один раз", { back: false }) + `
+  return titlebar("PocketBook import", "one time", { back: false }) + `
   <div class="body">
     <div class="center lead-in">
-      <div class="big">${TOTAL} книг из библиотеки PocketBook</div>
-      <div class="muted">Штатная читалка хранит только итог: прочитана ли книга, когда закончена, когда открыта. Дней чтения в ней нет.</div>
+      <div class="big">${TOTAL} books from the PocketBook library</div>
+      <div class="muted">The stock reader keeps only the outcome: whether a book was read, when it was finished, when it was opened. It has no reading days.</div>
     </div>
     <div class="box pad"><div class="kv">
-      <span>Прочитано</span><b>${TOTAL_READ}</b>
-      <span>Начато и брошено</span><b>${TOTAL_DNF}</b>
-      <span>Есть и в KOReader – объединены, даты из KOReader</span><b>${MERGED}</b>
-      <span>Демо-книги прошивки и служебные файлы</span><b>пропущены</b>
+      <span>Read:</span><b>${TOTAL_READ}</b>
+      <span>Started and abandoned:</span><b>${TOTAL_DNF}</b>
+      <span>Also in KOReader – merged, dates from KOReader:</span><b>${MERGED}</b>
+      <span>Firmware demo books and system files:</span><b>skipped</b>
     </div></div>
     <div class="box toggle" data-act="isbn">
-      <div><div class="strong">Совпадения по ISBN принимать без вопросов</div>
-        <div class="tiny">Карточка пропускается только для «Прочитано», брошенные покажутся</div></div>
+      <div><div class="strong">Accept ISBN matches without review</div>
+        <div class="tiny">Only Read cards are skipped, abandoned books still show up</div></div>
       <span class="check ${isbnAuto ? "on" : ""}"></span>
     </div>
-    <div class="tiny">Импорт запускается один раз. База PocketBook открывается только на чтение, работа идёт с копией. Неоткрытые книги не импортируются.</div>
-  </div>` + buttons([["Позже", "close"], ["Начать", "next", "primary"]]);
+    <div class="tiny">The import runs once. The PocketBook database is opened read-only, the plugin works on a copy. Books never opened are not imported.</div>
+  </div>` + buttons([["Later", "close"], ["Start", "next", "primary"]]);
 }
 
 function renderSummary() {
   const rows = BOOKS.map((b, i) => {
     const s = books[i];
-    if (Card.blocked(b, s)) return item(b.title, s.skip ? "пропущена" : "не подтверждено совпадение", "–", `go:${i + 1}`, "off");
+    if (Card.blocked(b, s)) return item(b.title, s.skip ? "skipped" : "undecided", "–", `go:${i + 1}`, "off");
     const done = s.status === "read" ? " · " + Card.finish(b) : "";
-    return item(b.title, Card.STATUS_NAME[s.status] + done, s.rating ? "оценка " + Kit.num(s.rating) : "", `go:${i + 1}`);
-  }).join("") + OTHERS.map(([t, author, date]) => item(t, `${author} · Прочитано · ${date}`, "по ISBN")).join("");
+    return item(b.title, Card.STATUS_NAME[s.status] + done + (s.rating ? " · " + Kit.num(s.rating) : ""), "", `go:${i + 1}`);
+  }).join("") + OTHERS.map(([t, author, date]) => item(t, `${author} · Read · ${date}`, "by ISBN")).join("");
   const rated = books.filter(s => s.rating).length;
-  return titlebar("Сводка импорта", "перед отправкой") + `
+  return titlebar("Import summary", `Books ${sentCount()} of ${TOTAL} · ratings ${rated}`) + `
   <div class="body">
     <div class="box pad"><div class="kv">
-      <span>Книг к отправке</span><b>${sentCount()} из ${TOTAL}</b>
-      <span>Статусы и даты окончания</span><b>${sentCount()}</b>
-      <span>Оценок</span><b>${rated}</b>
-      <span>Запросов к Hardcover, примерно</span><b>${sentCount() * 2 + rated}</b>
+      <span>Statuses and finish dates</span><b>${sentCount()}</b>
+      <span>Hardcover requests, approx.</span><b>${sentCount() * 2 + rated}</b>
     </div></div>
     <div class="list">${rows}</div>
-    <div class="tiny">и ещё ${TOTAL - BOOKS.length - OTHERS.length} книги</div>
-  </div>` + buttons([["Назад", "prev"], ["Отправить", "next", "primary"]]);
+    <div class="tiny">and ${TOTAL - BOOKS.length - OTHERS.length} more books</div>
+  </div>` + buttons([["Back", "prev"], ["Send", "next", "primary"]]);
 }
 
 function renderDone() {
-  return titlebar("Импорт PocketBook", "", { back: false }) + `
+  return titlebar("PocketBook import", "", { back: false }) + `
   <div class="body">
     <div class="center lead-in">
-      <div class="big">Импорт выполнен</div>
-      <div class="muted">Пункт «Импорт PocketBook» больше не появится в меню: импорт разовый.</div>
+      <div class="big">Import complete</div>
+      <div class="muted">The PocketBook import item won't appear in the menu again: the import runs once.</div>
     </div>
     <div class="box pad"><div class="kv">
-      <span>Добавлено в журнал</span><b>${TOTAL}</b>
-      <span>Отправлено на Hardcover</span><b>${sentCount()}</b>
-      <span>В «Требует внимания»</span><b>${blockedCount()}</b>
+      <span>Added to the journal:</span><b>${TOTAL}</b>
+      <span>Sent:</span><b>${sentCount()}</b>
+      <span>Needs attention:</span><b>${blockedCount()}</b>
     </div></div>
-    <div class="tiny">База PocketBook не изменилась: контрольная сумма совпадает с исходной.</div>
-  </div>` + buttons([["Готово", "close", "primary"]]);
+    <div class="tiny">The PocketBook database is unchanged: its checksum matches the original.</div>
+  </div>` + buttons([["Done", "close", "primary"]]);
 }
 
 Kit.start({
   screens: [
-    { key: "intro", name: "Что импортируется" },
-    ...BOOKS.map((b, i) => ({ key: "book", i, name: "Книга: " + b.title })),
-    { key: "summary", name: "Сводка" },
-    { key: "done", name: "Готово" },
+    { key: "intro", name: "What gets imported" },
+    ...BOOKS.map((b, i) => ({ key: "book", i, name: "Book: " + b.title })),
+    { key: "summary", name: "Summary" },
+    { key: "done", name: "Done" },
   ],
   views: { intro: renderIntro, summary: renderSummary, done: renderDone, ...Card.views(BOOKS, books) },
   subs: Card.SUBS,
   notes: {
     intro: [
-      "Отдельный пункт меню, виден на PocketBook до первого импорта. Запускается один раз и исчезает.",
-      "Плагин копирует explorer-3.db и работает с копией. Оригинал открывается только на чтение.",
-      `Служебное отбрасывается само: .txt и .html, демо-книги прошивки (добавлены в первые сутки и ни разу не открыты).`,
-      `${MERGED} книги есть и в KOReader: склеены по пути файла, ISBN или названию с автором. Даты и прогресс у них из KOReader, PocketBook добавляет только отметку о прочтении.`,
-      "Неоткрытые книги не импортируются: это не история чтения. Отправка их в «Хочу» – v2.",
+      "A separate menu item, shown on PocketBook until the first import. It runs once and disappears.",
+      "The plugin copies explorer-3.db and works on the copy. The original is opened read-only.",
+      `System files are dropped on their own: .txt and .html, firmware demo books (added in the first day and never opened).`,
+      `${MERGED} books are also in KOReader: merged by file path, ISBN or title with author. Their dates and progress come from KOReader, PocketBook adds only the read mark.`,
+      "Books never opened are not imported: that is not reading history. Sending them as To read is v2.",
     ],
     book: [
-      "Та же карточка, что в мастере. Отличия: нет прогресса по дням, вместо дней и времени – дата последнего открытия.",
-      "Начало помечено «≈»: для прочитанной книги это окончание предыдущей прочитанной по обоим источникам, но не раньше добавления файла. Предыдущей нет – поле пустое («Архимаг»).",
-      "«Холодное железо»: 37%, последнее открытие 25.07.2026, порог 30 дней пройден – предложено «Брошено».",
-      "«Тени истины» с ISBN и статусом «Прочитано»: при включённом «ISBN без вопросов» эта карточка пропускается и видна только в сводке.",
-      "«Архимаг» без ISBN: совпадение по названию нужно подтвердить, у издания нет числа страниц. Для книги из PocketBook это не мешает: прогресса по дням нет, уходят статус и даты.",
+      "The same card as in the wizard. Differences: no daily progress, and the last opening date instead of days and time.",
+      "Start is marked ≈: for a read book it is the finish of the previous read book across both sources, but not earlier than the file was added. With no previous book the field is empty (Archmage).",
+      "Cold Iron: 37%, last opened 25.07.2026, the 30-day threshold has passed, so Abandoned is suggested. Its Hardcover data is illustrative.",
+      "Shadows of Self has an ISBN and Read: with ISBN without review on, this card is skipped and shows only in the summary.",
+      "Archmage has no ISBN: the title match needs confirming, and the edition has no page count. For a PocketBook book that is fine: there is no daily progress, status and dates go out.",
     ],
     ...Card.NOTES,
     summary: [
-      "Что уйдёт одной пачкой. Последние четыре строки – книги, принятые по ISBN без карточки.",
-      "Запросов меньше, чем у KOReader: на книгу статус и одно чтение с датами, без дней.",
-      "«Отправить» запускает тот же экран отправки, что в синхронизации.",
+      "What goes out in one batch. The last four rows are books accepted by ISBN without a card.",
+      "Fewer requests than for KOReader: per book a status and one read with dates, no days.",
+      "Send starts the same sending screen as a sync.",
     ],
     done: [
-      "После импорта плагин ставит отметку и больше не открывает базу PocketBook.",
-      "Неподтверждённые и пропущенные книги остаются в «Требует внимания» вместе с остальными.",
+      "After the import the plugin sets a mark and never opens the PocketBook database again.",
+      "Unconfirmed and skipped books stay in Needs attention along with the rest.",
     ],
   },
   onAct(name, arg, sc) {

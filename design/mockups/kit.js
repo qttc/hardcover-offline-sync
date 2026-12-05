@@ -5,12 +5,13 @@ const Kit = (() => {
   const state = { screen: 0, sub: null };
   let cfg;
 
+  // Card rating as CardDraft.formatRating prints it: 4, 4,5.
   const num = n => String(n).replace(".", ",");
 
   const titlebar = (title, sub, { back = true, close = true } = {}) => `<div class="titlebar">
-    <button class="icon-btn" data-act="back" ${back ? "" : "disabled"} aria-label="Назад">‹</button>
+    <button class="icon-btn" data-act="back" ${back ? "" : "disabled"} aria-label="Back">‹</button>
     <h1>${title}${sub ? `<span class="sub">${sub}</span>` : ""}</h1>
-    <button class="icon-btn" data-act="close" ${close ? "" : "disabled"} aria-label="Закрыть">✕</button>
+    <button class="icon-btn" data-act="close" ${close ? "" : "disabled"} aria-label="Close">✕</button>
   </div>`;
 
   // list: [text, act, class, disabled]
@@ -37,12 +38,12 @@ const Kit = (() => {
     </div><div class="tiny center">${hint}</div>`, buttonRows);
 
   // The engine's progress screen, shared by the wizard and the regular sync.
-  const sending = ({ head, sub, pct, rows }) => titlebar("Отправка", "Wi-Fi включён", { back: false, close: false }) + `
+  const sending = ({ head, sub, pct, rows }) => titlebar("Sending", "Wi-Fi on", { back: false, close: false }) + `
     <div class="body">
       <div class="center lead-in"><div class="big">${head}</div><div class="muted">${sub}</div></div>
       <div class="meter"><span style="width:${pct}%"></span></div>
       <div class="list">${rows.map(([t, sub, mark]) => item(t, sub, mark)).join("")}</div>
-    </div>` + buttons([["Остановить", "close"], ["Готово", "next", "primary", true]]);
+    </div>` + buttons([["Stop", "close"], ["Done", "next", "primary", true]]);
 
   function move(delta) {
     state.sub = null;
@@ -77,7 +78,7 @@ const Kit = (() => {
     $("#nav").innerHTML = cfg.screens.map((s, i) => navButton(s.name, `go:${i}`, i === state.screen && !state.sub)).join("")
       + Object.entries(cfg.subs || {}).map(([k, s]) => navButton(s.name, `sub:${k}`, state.sub === k)).join("");
     $("#note").innerHTML = (cfg.notes[state.sub || sc.key] || [])
-      .map(t => `<p class="${t.startsWith("Вопрос:") ? "q" : ""}">${t}</p>`).join("");
+      .map(t => `<p class="${t.startsWith("Question:") ? "q" : ""}">${t}</p>`).join("");
   }
 
   // cfg: { screens: [{key, name}], views: {key: screen => html}, subs: {key: {name, host, overlay}}, notes: {key: [text]}, onAct }

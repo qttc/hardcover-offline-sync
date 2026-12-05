@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Синхронизация</title>
+<title>Sync</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Serif:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="kit.css">
 </head>
@@ -12,43 +12,49 @@
 <div class="device" id="device"></div>
 
 <aside class="side">
-  <h2>Меню и синхронизация</h2>
-  <p class="lead">v1, после первой синхронизации. Месяц без сети, потом Wi-Fi. Названия книг реальные, состав записей и данные Hardcover условные.</p>
+  <h2>Menu and sync</h2>
+  <p class="lead">v1, after the first sync. A month offline, then Wi-Fi. Book titles are real, the records and Hardcover data are illustrative.</p>
   <ol id="nav"></ol>
   <div class="note" id="note"></div>
-  <p class="legend">Пункты меню, кнопки и переключатели кликабельны. Стрелки ← → листают экраны. <a href="../index.html">Все макеты</a></p>
+  <p class="legend">Menu items, buttons and toggles are clickable. The ← → arrows flip screens. <a href="../index.html">All mockups</a></p>
 </aside>
 
 <script src="kit.js"></script>
 <script>
 const { titlebar, buttons, item, overlay, dialog, spin, sending } = Kit;
 
-// [title, records, sent, what, reason]; 58 records over 6 books, 51 sent.
+// [title, records, sent, reason]; 58 records over 6 books, 51 sent.
 const RUN = [
-  ["Сады Луны", 25, 19, "статус «Прочитано», 24 дн.", "3 дн. пропущены: на Hardcover уже дальше. 3 дн. не ушли: пропала сеть"],
-  ["Возвращение Синей Бороды", 13, 12, "статус «Читаю», 12 дн.", "Статус на Hardcover изменён после прошлой синхронизации – нужен выбор"],
-  ["Имя ветра", 7, 7, "7 цитат"],
-  ["Острова в Эмбердарке", 5, 5, "оценка, 4 цитаты"],
-  ["Страхи мудреца. Том 2", 5, 5, "5 цитат"],
-  ["Огни Декабрины", 3, 3, "оценка, 2 цитаты"],
+  ["Gardens of the Moon", 25, 19, "No connection"],
+  ["Bluebeard's Return", 13, 12, "differs from Hardcover"],
+  ["The Name of the Wind", 7, 7],
+  ["Isles of the Emberdark", 5, 5],
+  ["The Wise Man's Fear, vol. 2", 5, 5],
+  ["The Fires of December", 3, 3],
 ];
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const records = n => plural(n, "record", "records");
 const TOTAL = RUN.reduce((s, r) => s + r[1], 0), SENT = RUN.reduce((s, r) => s + r[2], 0);
 const SKIPPED = 4, FAILED = TOTAL - SENT - SKIPPED;
 
+// [title, reason as the code names it, chip, act]
 const ATTENTION = [
-  ["Возвращение Синей Бороды", "Статус на Hardcover: «Брошено», здесь «Читаю»", "Выбрать", "link:wizard.html"],
-  ["Сады Луны", "3 записи не отправлены: пропала сеть", "История", "go:7"],
-  ["Имя ветра", "Издание без числа страниц, 13 дн. ждут", "Издание", "link:wizard.html"],
-  ["Страхи мудреца. Том 1", "Совпадение по названию не подтверждено", "Проверить", "link:wizard.html"],
+  ["Bluebeard's Return", "differs from Hardcover", "Status", "link:wizard.html"],
+  ["Gardens of the Moon", "send error", "History", "go:7"],
+  ["The Name of the Wind", "no page count", "Edition", "link:wizard.html"],
+  ["The Wise Man's Fear, vol. 1", "not confirmed", "This is it", "link:wizard.html"],
 ];
 
+// Journal rows as the history list prints them: type · date · detail, state on the right. It is 12.01 of the next year,
+// so December dates carry the year. 25 reading days in the mockup, a few of them shown.
 const HISTORY = [
-  ["Статус «Читаю»", "04.12", "✓ 05.12"],
-  ["Прогресс, 2 дн.", "04-05.12", "✓ 05.12"],
-  ["Прогресс, 3 дн.", "06-08.12", "пропущено"],
-  ["Прогресс, 18 дн.", "09.12-07.01", "✓ 12.01"],
-  ["Прогресс, 3 дн.", "08-10.01", "ошибка"],
-  ["Статус «Прочитано»", "10.01", "✓ 12.01"],
+  ["Status · 04.12.2026 · Reading", "sent"],
+  ["Reading day · 04.12.2026 · 1%", "sent"],
+  ["Reading day · 06.12.2026 · 4%", "already on Hardcover"],
+  ["Reading day · 07.01 · 93%", "sent"],
+  ["Reading day · 08.01 · 96%", "error"],
+  ["Reading dates · 10.01", "sent"],
+  ["Status · 10.01 · Read", "sent"],
 ];
 
 const settings = { isbn: true, prompt: true, days: 30 };
@@ -71,47 +77,47 @@ const menuRow = ({ t, r = "", act, arrow, check, off, head, sep }) => head
 
 const menu = (path, rows, back = true) => `<div class="tabs">${ICONS.map((d, i) => `<span class="${i === 3 ? "on" : ""}"><svg viewBox="0 0 24 24">${d}</svg></span>`).join("")}</div>
   <div class="menu">${path ? `<div class="menu-path">${path}</div>` : ""}${rows.map(menuRow).join("")}</div>
-  <div class="menu-foot"><button class="icon-btn" data-act="back" ${back ? "" : "disabled"} aria-label="Назад">‹</button><span>1 / 1</span><span class="tiny">14:32</span></div>`;
+  <div class="menu-foot"><button class="icon-btn" data-act="back" ${back ? "" : "disabled"} aria-label="Back">‹</button><span>1 / 1</span><span class="tiny">14:32</span></div>`;
 
-const renderMain = () => menu("Инструменты", [
-  { t: "Статистика чтения", arrow: true },
-  { t: "Hardcover", r: `${TOTAL} записей ждут`, arrow: true, act: "go:1" },
-  { t: "Синхронизация прогресса", arrow: true },
-  { t: "Терминал" },
-  { t: "Ещё инструменты", arrow: true },
+const renderMain = () => menu("Tools", [
+  { t: "Reading statistics", arrow: true },
+  { t: "Hardcover", r: records(TOTAL), arrow: true, act: "go:1" },
+  { t: "Progress sync", arrow: true },
+  { t: "Terminal emulator" },
+  { t: "More tools", arrow: true },
 ], false);
 
-const renderHardcover = () => menu("Инструменты › Hardcover", [
-  { t: "Синхронизировать", r: `${TOTAL} записей`, act: "go:3" },
-  { t: "Мастер", act: "link:wizard.html" },
-  { t: `Требует внимания (${ATTENTION.length})`, arrow: true, act: "go:6" },
-  { t: "Эта книга: Сады Луны", arrow: true, act: "go:8" },
-  { t: "Ещё", arrow: true, act: "go:9" },
+const renderHardcover = () => menu("Tools › Hardcover", [
+  { t: "Sync now", r: records(TOTAL), act: "go:3" },
+  { t: "Wizard", act: "link:wizard.html" },
+  { t: `Needs attention (${ATTENTION.length})`, arrow: true, act: "go:6" },
+  { t: "This book: Gardens of the Moon", arrow: true, act: "go:8" },
+  { t: "More", arrow: true, act: "go:9" },
 ]);
 
-const renderBook = () => menu("Hardcover › Эта книга: Сады Луны", [
-  { t: "Привязка: Сады Луны", arrow: true },
-  { t: "Статус", r: "Читаю", arrow: true },
-  { t: "Оценка", r: "–", arrow: true },
-  { t: "История", arrow: true, act: "go:7" },
+const renderBook = () => menu("Hardcover › This book: Gardens of the Moon", [
+  { t: "Linked: Gardens of the Moon", arrow: true },
+  { t: "Status", r: "Reading", arrow: true },
+  { t: "Rating", r: "–", arrow: true },
+  { t: "History", arrow: true, act: "go:7" },
 ]);
 
-const renderMore = () => menu("Hardcover › Ещё", [
-  { t: "Настройки", arrow: true, act: "go:2" },
+const renderMore = () => menu("Hardcover › More", [
+  { t: "Settings", arrow: true, act: "go:2" },
 ]);
 
-const renderSettings = () => menu("Hardcover › Ещё › Настройки", [
-  { t: "Аккаунт: reader", r: "выйти", sep: true },
-  { t: "Совпадения по ISBN принимать без вопросов", check: settings.isbn, act: "toggle:isbn" },
-  { t: "Порог «Брошено»", r: `${settings.days} дней`, arrow: true, act: "sub:threshold" },
-  { t: "Видимость на Hardcover", arrow: true },
-  { t: "Спрашивать подтверждение смены статуса", check: settings.prompt, act: "toggle:prompt" },
+const renderSettings = () => menu("Hardcover › More › Settings", [
+  { t: "Account: reader", sep: true },
+  { t: "Accept ISBN matches without review", check: settings.isbn, act: "toggle:isbn" },
+  { t: `Abandoned threshold: ${plural(settings.days, "day", "days")}`, arrow: true, act: "sub:threshold" },
+  { t: "Visibility on Hardcover", arrow: true },
+  { t: "Confirm status changes", check: settings.prompt, act: "toggle:prompt" },
 ]);
 
 const renderThreshold = () => spin({
-  title: "Порог «Брошено»", value: spinDays, act: "days", min: spinDays === 7, max: spinDays === 180,
-  hint: "дней без открытия. Начатая книга, которую не открывали дольше, предлагается как «Брошено»",
-  buttonRows: buttons([["По умолчанию: 30", "days:reset"]]) + buttons([["Отмена", "subclose"], ["Применить", "days:apply", "primary"]]),
+  title: "Abandoned threshold, days", value: spinDays, act: "days", min: spinDays === 7, max: spinDays === 365,
+  hint: "Days without opening. A started book left unopened longer is suggested as Abandoned",
+  buttonRows: buttons([["Default: 30", "days:reset"]]) + buttons([["Cancel", "subclose"], ["Save", "days:apply", "primary"]]),
 });
 
 function readerPage() {
@@ -119,125 +125,128 @@ function readerPage() {
     const end = i % 9 === 8, start = i % 9 === 0;
     return `<i class="${start ? "indent" : ""}" style="${end ? "width:55%" : ""}"></i>`;
   }).join("");
-  return `<div class="reader">${lines}</div><div class="reader-foot"><span>Сады Луны</span><span>412 / 1746</span><span>14:32</span></div>`;
+  return `<div class="reader">${lines}</div><div class="reader-foot"><span>Gardens of the Moon</span><span>412 / 1746</span><span>14:32</span></div>`;
 }
 
 const renderConfirm = () => readerPage() + overlay(dialog("",
-  `<p class="dialog-text">Hardcover: ${TOTAL} записей по ${RUN.length} книгам. Отправить?</p>
-   <div class="tiny center">Wi-Fi подключён. Около минуты, остановить можно в любой момент.</div>`,
-  buttons([["Позже", "close"], ["Отправить", "next", "primary"]])));
+  `<p class="dialog-text">Hardcover: ${records(TOTAL)} for ${plural(RUN.length, "book", "books")}. Send?<br><br>You can stop at any time.</p>`,
+  buttons([["Later", "close"], ["Send", "next", "primary"]])));
 
 const renderSending = () => sending({
-  head: `3 из ${RUN.length} книг`, pct: 52,
-  sub: "Осталось около 30 секунд. Остановить можно в любой момент: неотправленное останется в журнале до следующей синхронизации.",
-  rows: RUN.map(([t, , , what], i) => [t, i < 2 ? what : i === 2 ? "цитаты: 4 из 7" : "в очереди", i < 2 ? "✓" : i === 2 ? "…" : ""]),
+  head: `30 of ${TOTAL}`, pct: 52,
+  sub: "Unsent records stay in the journal until the next sync.",
+  rows: RUN.map(([t, total], i) => [t, records(total), i < 2 ? "sent" : i === 2 ? "sending" : "waiting to send"]),
 });
 
-const renderResult = () => titlebar("Синхронизация", "12.01, 14:33", { back: false }) + `
+const renderResult = () => titlebar("Sync", "12.01, 14:33", { back: false }) + `
   <div class="body">
     <div class="box pad"><div class="kv">
-      <span>Отправлено</span><b>${SENT} из ${TOTAL}</b>
-      <span>Пропущено: на Hardcover уже так или новее</span><b>${SKIPPED}</b>
-      <span>Не отправлено: ошибка, уйдут в следующий раз</span><b>${FAILED}</b>
+      <span>Sent:</span><b>${SENT}</b>
+      <span>Skipped, already the same or newer on Hardcover:</span><b>${SKIPPED}</b>
+      <span>Not sent, will go next time:</span><b>${FAILED}</b>
     </div></div>
-    <div class="list">${RUN.map(([t, total, sent, what, why]) =>
-      item(t, why || what, `${sent} / ${total}`, why ? "go:6" : "")).join("")}</div>
-  </div>` + buttons([["Закрыть", "close"], [`Требует внимания (${ATTENTION.length})`, "next", "primary"]]);
+    <div class="list">${RUN.map(([t, total, sent, why]) =>
+      item(t, why || records(total), `${sent} / ${total}`, why ? "go:6" : "")).join("")}</div>
+  </div>` + buttons([["Close", "close"], [`Needs attention (${ATTENTION.length})`, "next", "primary"]]);
 
-const renderAttention = () => titlebar("Требует внимания", `${ATTENTION.length} книги`) + `
+const renderAttention = () => titlebar("Needs attention", plural(ATTENTION.length, "book", "books")) + `
   <div class="body">
-    <div class="tiny">Последняя синхронизация: 12.01, отправлено ${SENT} из ${TOTAL}.</div>
+    <div class="tiny">Last sync: 12.01, ${SENT} of ${TOTAL} sent.</div>
     <div class="list">${ATTENTION.map(([t, why, label, act]) => `
       <div class="item" data-act="${act}"><div class="grow"><div class="t">${t}</div><div class="tiny">${why}</div></div>
         <button class="chip">${label}</button></div>`).join("")}
     </div>
-  </div>` + buttons([["Закрыть", "close"], ["Синхронизировать", "go:3", "primary"]]);
+  </div>` + buttons([["Close", "close"], ["Sync now", "go:3", "primary"]]);
 
-const renderHistory = () => titlebar("История книги", "Сады Луны") + `
+const renderHistory = () => titlebar("History", records(HISTORY.length)) + `
   <div class="body">
     <div class="box match">
-      <div class="cover sm">Сады Луны</div>
+      <div class="cover sm">Gardens of the Moon</div>
       <div class="grow">
-        <div class="label">Привязка</div>
-        <div class="strong">Сады Луны <span class="tiny">2004</span></div>
-        <div class="tiny">Электронная книга, рус. · 497 стр. · с 05.12</div>
+        <div class="strong">Linked: Gardens of the Moon <span class="tiny">2004</span></div>
+        <div class="tiny">Ebook · 497 pages</div>
       </div>
     </div>
-    <div class="list">${HISTORY.map(([what, when, result]) => item(what, when, result)).join("")}</div>
+    <div class="list">${HISTORY.map(([what, result]) => item(what, "", result)).join("")}</div>
     <div class="box toggle off">
-      <div><div class="strong">Перепривязать</div><div class="tiny">По книге уже есть отправленные записи. Перепривязка с переотправкой – v2</div></div>
+      <div><div class="strong">Relink</div><div class="tiny">The book already has sent records. Relinking with a resend is v2</div></div>
     </div>
-  </div>` + buttons([["Назад", "back"], ["Повторить 3 записи", "go:3", "primary"]]);
+  </div>` + buttons([["Back", "back"], ["Sync now", "go:3", "primary"]]);
 
 Kit.start({
   screens: [
-    { key: "main", name: "Меню KOReader: Инструменты" },
-    { key: "hardcover", name: "Меню Hardcover" },
-    { key: "settings", name: "Настройки" },
-    { key: "confirm", name: "Вопрос при подключении Wi-Fi" },
-    { key: "sending", name: "Отправка" },
-    { key: "result", name: "Результат" },
-    { key: "attention", name: "Требует внимания" },
-    { key: "history", name: "История книги" },
-    { key: "book", name: "Меню: Эта книга" },
-    { key: "more", name: "Меню: Ещё" },
+    { key: "main", name: "KOReader menu: Tools" },
+    { key: "hardcover", name: "Hardcover menu" },
+    { key: "settings", name: "Settings" },
+    { key: "confirm", name: "Prompt when Wi-Fi connects" },
+    { key: "sending", name: "Sending" },
+    { key: "result", name: "Result" },
+    { key: "attention", name: "Needs attention" },
+    { key: "history", name: "Book history" },
+    { key: "book", name: "Menu: This book" },
+    { key: "more", name: "Menu: More" },
   ],
   views: {
     main: renderMain, hardcover: renderHardcover, settings: renderSettings, threshold: renderThreshold,
     confirm: renderConfirm, sending: renderSending, result: renderResult, attention: renderAttention, history: renderHistory,
     book: renderBook, more: renderMore,
   },
-  subs: { threshold: { name: "Порог «Брошено» (из настроек)", host: "settings", overlay: true } },
+  subs: { threshold: { name: "Abandoned threshold (from settings)", host: "settings", overlay: true } },
   notes: {
     main: [
-      "Плагин живёт во вкладке «Инструменты» главного меню. Справа от пункта – сколько записей ждёт отправки.",
-      "Положение пункта и соседние пункты условные.",
+      "The plugin lives in the Tools tab of the main menu. The count on the right is how many records wait to be sent.",
+      "The item's position and its neighbours are illustrative.",
     ],
     hardcover: [
-      "Пункты по частоте (ARCHITECTURE §8). До первой успешной отправки главный пункт – «Первая синхронизация · N книг». Новые книги сначала проходят свои карточки мастера, потом отправка.",
-      "Без токена вместо «Синхронизировать» стоит «Войти в Hardcover»: ввод токена или файл hardcover_token.txt в koreader/settings. Журнал копится и без входа.",
-      "«Мастер» – всегда, для повтора. «Требует внимания» – только при N > 0. «Эта книга» – только при открытой книге.",
+      "Items by frequency of use (ARCHITECTURE §8). Until the first successful send the main item is First sync · N books. New books go through their wizard cards first, then sending.",
+      "Without a token, Sign in to Hardcover replaces Sync now: a token, or a hardcover_token.txt file in koreader/settings. The journal keeps filling without sign-in.",
+      "Wizard is always there, for a rerun. Needs attention only when N > 0. This book only with a book open.",
     ],
     book: [
-      "Привязка открывает ту же карточку, что в мастере: совпадение, издание, статус, даты, оценка.",
-      "Статус и оценка пишутся в журнал и уходят при синхронизации. История – строки журнала по книге.",
+      "Linked opens the same card as in the wizard: match, edition, status, dates, rating.",
+      "Status and rating go into the journal and out with the next sync. History is the journal rows for the book.",
     ],
     more: [
-      "«Импорт из библиотеки PocketBook» появится здесь в v1.5, только на PocketBook и до первого импорта.",
+      "Import from the PocketBook library appears here in v1.5, only on PocketBook and only before the first import.",
     ],
     settings: [
-      "Настроек частоты трекинга, «всегда синхронизировать» и автовключения Wi-Fi больше нет: без вопроса не уходит ничего.",
-      "«Выйти» забывает токен, журнал на читалке остаётся и уйдёт после нового входа.",
+      "No more settings for tracking frequency, always sync or Wi-Fi auto-on: nothing goes out without asking.",
+      "A tap on Account asks to sign out. Sign out forgets the token, the journal on the reader stays and is sent after the next sign-in.",
     ],
-    threshold: ["Штатный SpinWidget. Порог влияет на предложение статуса в мастере: начатая книга без открытий дольше порога – «Брошено»."],
+    threshold: [
+      "Stock SpinWidget, 7 to 365 days. The threshold drives the wizard's suggestion: a started book unopened for longer is Abandoned.",
+      "The hint and the Default button have no strings in the code yet.",
+    ],
     confirm: [
-      "Вопрос появляется при NetworkConnected, если есть неотправленное. Wi-Fi, включённый вне KOReader, события не даёт, поэтому та же проверка стоит на выходе из сна и открытии книги.",
-      "Тот же вопрос показывает пункт «Синхронизировать». Мастер открывается вместо него, только если есть новые книги.",
-      "«Позже» ничего не теряет: записи лежат в журнале на читалке.",
+      "The prompt appears on NetworkConnected when there is something unsent. Wi-Fi turned on outside KOReader fires no event, so the same check runs on wake from sleep and on opening a book.",
+      "Sync now shows the same prompt. The wizard opens instead only when there are new books.",
+      "Later loses nothing: the records stay in the journal on the reader.",
     ],
     sending: [
-      "По книгам, внутри книги строго по порядку: статус, чтение, дни по возрастанию, оценка, цитаты. Темп 1 запрос в секунду, 58 записей – около минуты.",
-      "«Остановить» закрывает запуск как прерванный, неотправленное остаётся в журнале. «Готово» станет активной по окончании.",
+      "By book, and within a book strictly in order: status, reading, days in ascending order, rating, quotes. At 1 request per second, 58 records take about a minute.",
+      "Stop ends the run as interrupted, unsent records stay in the journal. Done becomes active when sending ends.",
+      "The code shows the counter and the current book. The per-book list is a mockup aid.",
     ],
     result: [
-      "Три исхода: отправлено, пропущено (на сервере уже так или дальше, прогресс двигается только вперёд), ошибка (уйдёт в следующий раз).",
-      "Тап по строке с причиной открывает «Требует внимания».",
+      "Three outcomes: sent, skipped (the server already has the same or further, progress only moves forward), error (goes next time).",
+      "A tap on a row with a reason opens Needs attention.",
     ],
     attention: [
-      "Список в меню, своей таблицы у экрана нет: книги без подтверждённой привязки, без числа страниц, с конфликтом и с ошибками отправки.",
-      "Тап по книге открывает ту же карточку мастера, у «Сады Луны» – историю книги.",
-      "Конфликт статуса не решается сам: на сервере статус менялся после прошлой синхронизации, выбирает пользователь.",
+      "A list in the menu, the screen has no table of its own: books without a confirmed link, without a page count, with a conflict or with send errors.",
+      "A tap on a book opens the same wizard card, for Gardens of the Moon the book history.",
+      "A status conflict is not resolved on its own: the status on the server changed after the last sync, the user chooses.",
+      "The Last sync line and the chips are mockup aids; on the device the reason sits on the right of the row.",
     ],
     history: [
-      "История – строки журнала по книге: что, за какие даты, когда отправлено.",
-      "v1: перепривязка только для книг без отправленных записей. Здесь записи уже есть, поэтому перепривязка недоступна до v2.",
+      "History is the journal rows for the book: what, which date, whether it was sent.",
+      "v1: relinking only for books without sent records. This book has some, so relinking is unavailable until v2.",
     ],
   },
   onAct(name, arg) {
     if (name === "toggle") { settings[arg] = !settings[arg]; return true; }
     if (name === "sub" && arg === "threshold") { spinDays = settings.days; return false; }
     if (name !== "days") return false;
-    if (arg === "up") spinDays = Math.min(spinDays + 1, 180);
+    if (arg === "up") spinDays = Math.min(spinDays + 1, 365);
     if (arg === "down") spinDays = Math.max(spinDays - 1, 7);
     if (arg === "reset") spinDays = 30;
     if (arg === "apply") { settings.days = spinDays; Kit.state.sub = null; }
