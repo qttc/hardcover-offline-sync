@@ -37,6 +37,17 @@ describe("l10n", function()
     package.loaded[MODULE] = nil
   end)
 
+  it("retries a translation that failed to load instead of staying English", function()
+    local _ = withLanguage("ru")
+    local real = package.loaded["hardcoveroffline/l10n/ru"]
+    package.loaded["hardcoveroffline/l10n/ru"] = nil
+    package.preload["hardcoveroffline/l10n/ru"] = function() error("storage not mounted") end
+    assert.are.equal("Wizard", _("Wizard"))
+    package.preload["hardcoveroffline/l10n/ru"] = nil
+    package.loaded["hardcoveroffline/l10n/ru"] = real
+    assert.are.equal("Мастер", _("Wizard"))
+  end)
+
   describe("ru.lua", function()
     local ru = dofile("hardcoveroffline/l10n/ru.lua")
     local used, plurals = usedMsgids()

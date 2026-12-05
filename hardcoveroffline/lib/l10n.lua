@@ -18,30 +18,39 @@ local PLURAL_RULES = {
 local language, messages
 
 -- KOReader stores "ru" or "ru_RU"; an unset language or one without a table shows English.
+-- A failed load is not remembered: with the storage briefly unavailable (USB mode) the next string retries,
+-- instead of the whole session falling back to English.
 local function load()
   local setting = G_reader_settings and G_reader_settings:readSetting("language")
   language = (setting and setting:match("^%a+") or "en"):lower()
+  if language == "en" then
+    messages = {}
+    return
+  end
   local ok, loaded = pcall(require, "hardcoveroffline/l10n/" .. language)
-  messages = ok and type(loaded) == "table" and loaded or {}
+  if ok and type(loaded) == "table" then
+    messages = loaded
+  else
+    package.loaded["hardcoveroffline/l10n/" .. language] = nil
+  end
 end
 
 local function ensureLoaded()
   if not messages then
     load()
   end
+  return messages or {}
 end
 
 local L10n = setmetatable({}, {
   __call = function(_, msgid)
-    ensureLoaded()
-    return messages[msgid] or msgid
+    return ensureLoaded()[msgid] or msgid
   end,
 })
 
 -- "%1" in the chosen form becomes n. A translation gives a plural as { one = ..., few = ..., many = ... }.
 function L10n.plural(n, singular, plural)
-  ensureLoaded()
-  local forms, rule = messages[singular], PLURAL_RULES[language]
+  local forms, rule = ensureLoaded()[singular], PLURAL_RULES[language]
   local form = type(forms) == "table" and rule and forms[rule(n)]
   return T(form or (n == 1 and singular or plural), n)
 end
