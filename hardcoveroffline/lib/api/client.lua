@@ -29,7 +29,7 @@ local function post(url, content_type, body, token)
   }
   socketutil:reset_timeout()
   if code == socketutil.TIMEOUT_CODE or code == socketutil.SSL_HANDSHAKE_CODE or code == socketutil.SINK_TIMEOUT_CODE then
-    logger.warn("Hardcover: request interrupted", code)
+    logger.dbg("Hardcover: request interrupted", code) -- expected offline, the engine retries
     return code .. ":"
   end
   if type(code) ~= "number" or code < 200 or code > 299 then
