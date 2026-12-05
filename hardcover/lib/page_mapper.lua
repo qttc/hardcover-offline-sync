@@ -7,6 +7,12 @@ function PageMapper:new(o)
   return setmetatable(o or {}, self)
 end
 
+-- Pages of the Hardcover edition for a stored share of the book; used when sending, without an open document.
+-- The epsilon keeps 0.29 * 100 = 28.999... from losing a page.
+function PageMapper.mapPct(pct, edition_pages)
+  return math.floor(pct * edition_pages + 1e-9)
+end
+
 function PageMapper:getUnmappedPage(remote_page, document_pages, remote_pages)
   self:checkIgnorePagemap()
 
