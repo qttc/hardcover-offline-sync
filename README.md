@@ -1,4 +1,4 @@
-# Hardcover Offline for KOReader
+# Hardcover Offline Sync for KOReader
 
 A KOReader plugin that keeps your whole reading history on the device and syncs it to [Hardcover](https://hardcover.app) whenever you go online, even if that is once every couple of months.
 
