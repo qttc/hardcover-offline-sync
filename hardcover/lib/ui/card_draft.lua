@@ -58,7 +58,7 @@ end
 
 function CardDraft.load(store, book)
   local item = store:planItem(book.id) or { book_id = book.id }
-  return { item = item, status = tonumber(item.status or item.suggest_status), started_at = item.started_at,
+  return { item = item, status = item.status or item.suggest_status, started_at = item.started_at,
     finished_at = item.finished_at, rating = item.rating, link = currentMatch(store, book.id, item),
     daily = (item.daily == nil and book.md5 ~= nil) or item.daily == 1 }
 end

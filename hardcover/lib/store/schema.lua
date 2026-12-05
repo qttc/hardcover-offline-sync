@@ -38,4 +38,19 @@ return {
     ALTER TABLE link ADD COLUMN edition_label TEXT;
     CREATE INDEX sync_run_result ON sync_run(result);
   ]],
+  -- Statuses were TEXT and read back as "3.0"; SQLite cannot change a column type, so the table is rebuilt.
+  -- link.derived_day: the last statistics day already turned into day actions, deriveDays reads from there on.
+  [[
+    CREATE TABLE plan_item_new (
+      book_id INTEGER PRIMARY KEY REFERENCES book(id), state TEXT NOT NULL DEFAULT 'new',
+      candidates TEXT, suggest_status INTEGER, suggest_reason TEXT, status INTEGER,
+      started_at INTEGER, finished_at INTEGER, rating REAL, daily INTEGER, decided_at INTEGER
+    );
+    INSERT INTO plan_item_new SELECT book_id, state, candidates, CAST(suggest_status AS INTEGER), suggest_reason,
+      CAST(status AS INTEGER), started_at, finished_at, rating, daily, decided_at FROM plan_item;
+    DROP TABLE plan_item;
+    ALTER TABLE plan_item_new RENAME TO plan_item;
+    CREATE INDEX plan_item_state ON plan_item(state);
+    ALTER TABLE link ADD COLUMN derived_day TEXT;
+  ]],
 }

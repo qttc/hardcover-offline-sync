@@ -27,12 +27,12 @@ local function localDate(ts)
   return os.date("%Y-%m-%d", ts)
 end
 
--- Deterministic pseudo-random sequence so every run reads the same synthetic history.
+-- Deterministic pseudo-random sequence (Park-Miller, exact in doubles) so every run reads the same history.
 local function lcg(seed)
-  local state = seed
+  local state = seed % 2147483646 + 1
   return function(n)
-    state = (state * 1103515245 + 12345) % 2147483648
-    return state % n
+    state = state * 16807 % 2147483647
+    return math.floor(state / 7) % n
   end
 end
 
@@ -114,6 +114,7 @@ function Gen.expected(rows)
       running = pct
     end
     by_date[date].pct = running
+    by_date[date].last_at = row.start_time
   end
   return { days = days, first_at = rows[1].start_time, last_at = rows[#rows].start_time, max_pct = running }
 end

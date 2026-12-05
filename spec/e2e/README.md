@@ -1,0 +1,35 @@
+# E2E sync tests
+
+The real store (SQLite through KOReader's `lua-ljsqlite3`), sources, planner, matcher and engine against a fake Hardcover and a fake KOReader runtime. Synthetic data only: every test gets a fresh temp settings dir with a generated `statistics.sqlite3`; the user's databases are never opened.
+
+## Run
+
+```sh
+brew install luajit        # once
+spec/e2e/run.sh            # all *_e2e.lua
+spec/e2e/run.sh spec/e2e/legacy_e2e.lua
+```
+
+Exit code is non-zero while any test fails, including `it_bug` tests.
+
+## Why a own runner
+
+ljsqlite3 needs the LuaJIT FFI, and busted on this machine is installed for Lua 5.5. `runner.lua` is a ~150-line `describe`/`it`/`before_each` runner with `expect.eq/same/ok/le` and `note()` for measurements. Files are named `*_e2e.lua` so the CI busted run over `spec/` (Lua 5.1, no FFI) does not pick them up.
+
+`it_bug` marks a test that documents a real bug in product code: it is expected to fail and prints `BUG`. When the bug is fixed it prints `FIXED?`; turn it into `it`.
+
+## Layout
+
+| File | What |
+|---|---|
+| `support/env.lua` | Stubs: DataStorage (temp dir per test), logger, UIManager with a manual clock (`Env.drain()`), Trapper (coroutine wrap, in-process subprocess), NetworkMgr (`Env.connected`), Device, gettext, ReadHistory/DocSettings (in-memory sidecars), LuaSettings (old plugin settings). `os.time()` follows the manual clock, so the limiter paces in virtual seconds |
+| `support/fake_hardcover.lua` | In-memory Hardcover with the `hardcover_api.lua` surface; records calls; v0 facts; failure injection per request: `offline`, `lost_request`, `lost_response`, `token`, `api`, `kill_before`, `kill_after` (a kill suspends the engine coroutine forever, like a crash) |
+| `support/stats_gen.lua` | `statistics.sqlite3` generator: days with gaps, two sessions a day, fb2 page count change, reading back and forth, dense rows for perf; expected days computed from the rows |
+| `support/app.lua` | The plugin flows without widgets: wizard (build → matchAll → card decisions), sync (build → engine), legacy start (`HardcoverSettings:store()` migration) |
+| `sync_e2e.lua` | 1: 60 days on 4 books |
+| `resilience_e2e.lua` | 2, 3, 8: every failure kind injected at every request position of a sync, then a rerun must converge |
+| `rules_e2e.lua` | 4-7: unconfirmed match, shelf ahead and conflicts, re-derived days, edition change |
+| `legacy_e2e.lua` | 10-13: user of the old plugin |
+| `perf_e2e.lua` | 9: deriveDays on 20 000 rows, scanBooks of 200 books, heap growth over 46 books |
+
+Measurements print at the end of the run. Times are wall clock on this Mac; the device is about 10x slower. Sidecar reads are in memory here, so `scanBooks` excludes their disk cost.

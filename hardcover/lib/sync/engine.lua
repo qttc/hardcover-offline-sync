@@ -77,19 +77,19 @@ function Engine:skip(book, action)
   self:advance(book, "skipped")
 end
 
+-- Network and token errors say nothing about the action: it stays queued and goes out after reconnect or sign-in.
 function Engine:fail(book, action, err)
   local kind, message = failure(err)
+  if kind == "api" and action then
+    self.store:markFailed(action.id, message)
+    self:advance(book, "failed")
+  elseif action then
+    self.store:setActionState(action.id, "pending")
+  end
   if kind == "network" then
-    if action then
-      self.store:setActionState(action.id, "pending")
-    end
     self.network_failures = self.network_failures + 1
     self.interrupted = self.interrupted or self.network_failures >= MAX_NETWORK_FAILURES
     return
-  end
-  if action then
-    self.store:markFailed(action.id, message)
-    self:advance(book, "failed")
   end
   table.insert(self.result.errors, { title = book.title, message = message })
   self.interrupted = self.interrupted or kind == "token"

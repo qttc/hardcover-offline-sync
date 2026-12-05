@@ -15,6 +15,16 @@ local Env = {
   dirs = {},
 }
 
+-- os.time() without arguments follows the manual clock, so the limiter paces requests in virtual seconds.
+local real_time = os.time
+local base_time = real_time()
+os.time = function(t)
+  if t then
+    return real_time(t)
+  end
+  return base_time + math.floor(Env.clock.now)
+end
+
 -- UIManager: scheduleIn puts the task on a manual clock; drain() advances it until the queue is empty.
 local UIManager = {}
 

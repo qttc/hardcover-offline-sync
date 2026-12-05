@@ -1,6 +1,10 @@
 local Planner = require("hardcover/lib/sync/planner")
 
+-- An action that failed this many times stays failed and waits in "Needs attention".
+local MAX_ATTEMPTS = 5
+
 -- A request cut off mid-flight left its action in 'sending': settle it against what the plan saw on the server.
+-- Failed actions get another try; attempts and last_error stay for the history.
 local Recovery = {}
 
 function Recovery.settle(store)
@@ -14,6 +18,7 @@ function Recovery.settle(store)
         store:setActionState(action.id, "pending")
       end
     end
+    store:retryFailed(MAX_ATTEMPTS)
   end)
 end
 

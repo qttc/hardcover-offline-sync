@@ -49,10 +49,11 @@ function KoreaderSource:scanBooks()
 end
 
 -- Rows are ordered by start_time. The share is taken per row: total_pages of fb2 changes with the font.
--- A day keeps the highest share reached so far, so paging back does not lower progress.
-function KoreaderSource.aggregateDays(rows)
+-- A day keeps the highest share reached so far, so paging back does not lower progress; previous is the last
+-- day already known, the progress starts from it.
+function KoreaderSource.aggregateDays(rows, previous)
   local days = {}
-  local day
+  local day = previous
   for _, row in ipairs(rows) do
     if not day or day.date ~= row.day then
       day = { date = row.day, seconds = 0, pct = day and day.pct or 0,
@@ -69,17 +70,27 @@ function KoreaderSource.aggregateDays(rows)
   return days
 end
 
-local function recordDays(md5, days)
-  local book = Store:bookByMd5(md5)
-  local link = book and Store:activeLink(book.id)
-  if not link then
-    return
+local function midnight(date)
+  local year, month, day = date:match("^(%d+)-(%d+)-(%d+)$")
+  return os.time({ year = tonumber(year), month = tonumber(month), day = tonumber(day), hour = 0 })
+end
+
+local function recordedDays(link)
+  local days = {}
+  for _, action in ipairs(link.derived_day and Store:recordedDays(link.id, link.derived_day) or {}) do
+    local payload = action.payload
+    table.insert(days, { date = action.key:sub(#"day:1:" + 1), pct = payload.pct, page = payload.page,
+      total_pages = payload.total_pages, seconds = payload.seconds, last_at = action.occurred_at })
   end
+  return days
+end
+
+local function recordDays(book_id, link_id, days)
   Store:transaction(function()
     for _, day in ipairs(days) do
       Store:upsertAction({
-        book_id = book.id,
-        link_id = link.id,
+        book_id = book_id,
+        link_id = link_id,
         type = "day",
         key = "day:1:" .. day.date,
         payload = { pct = day.pct, page = day.page, total_pages = day.total_pages, seconds = day.seconds },
@@ -87,16 +98,28 @@ local function recordDays(md5, days)
         source = "ko",
       })
     end
+    Store:setDerivedDay(link_id, days[#days].date)
   end)
 end
 
+-- Every reading day of the book. A linked book reads statistics only from its last recorded day on: earlier
+-- days are already day actions, and the last one may have grown since.
 -- Pass ui only for the open book: its current session stays in memory until insertDB flushes it.
 function KoreaderSource:deriveDays(md5, ui)
   if ui and ui.statistics then
     ui.statistics:insertDB()
   end
-  local days = self.aggregateDays(StatisticsDb:pageRows(md5))
-  recordDays(md5, days)
+  local book = Store:bookByMd5(md5)
+  local link = book and Store:activeLink(book.id)
+  local days = link and recordedDays(link) or {}
+  local since = link and link.derived_day and midnight(link.derived_day)
+  local new_days = self.aggregateDays(StatisticsDb:pageRows(md5, since), days[#days])
+  if link and #new_days > 0 then
+    recordDays(book.id, link.id, new_days)
+  end
+  for _, day in ipairs(new_days) do
+    table.insert(days, day)
+  end
   return days
 end
 

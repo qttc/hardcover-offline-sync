@@ -84,32 +84,46 @@ function HardcoverSettings:currentLink()
 end
 
 -- Links of the upstream plugin lived in books[path]; they were confirmed by the user, so they stay confirmed.
+-- Its auto-link could put two files on one Hardcover book: such links wait for the user's confirmation.
 function HardcoverSettings:migrateLegacyLinks(store)
   if store:meta(LEGACY_MIGRATED) then
     return
   end
-  local books = self.settings:readSetting(SETTING.BOOKS) or {}
+  local entries, count = {}, {}
+  for file, legacy in pairs(self.settings:readSetting(SETTING.BOOKS) or {}) do
+    local book = legacy.book_id and DocSettings:hasSidecarFile(file)
+      and bookFromDocSettings(file, DocSettings:open(file))
+    if book then
+      table.insert(entries, { book = book, legacy = legacy })
+      count[legacy.book_id] = (count[legacy.book_id] or 0) + 1
+    end
+  end
   store:transaction(function()
-    for file, legacy in pairs(books) do
-      local book = legacy.book_id and DocSettings:hasSidecarFile(file)
-        and bookFromDocSettings(file, DocSettings:open(file))
-      if book then
-        local book_id = store:upsertBook(book)
-        if not store:activeLink(book_id) then
-          store:setLink(book_id, {
-            hc_book_id = legacy.book_id,
-            hc_edition_id = legacy.edition_id,
-            edition_pages = legacy.pages,
-            method = "legacy",
-            confirmed = true,
-            title = legacy.title,
-            edition_label = legacy.edition_format,
-          })
-        end
-      end
+    for _, entry in ipairs(entries) do
+      self:migrateLegacyLink(store, entry.book, entry.legacy, count[entry.legacy.book_id] == 1)
     end
     store:meta(LEGACY_MIGRATED, 1)
   end)
+end
+
+function HardcoverSettings:migrateLegacyLink(store, book, legacy, unique)
+  local book_id = store:upsertBook(book)
+  if store:activeLink(book_id) then
+    return
+  end
+  store:setLink(book_id, {
+    hc_book_id = legacy.book_id,
+    hc_edition_id = legacy.edition_id,
+    edition_pages = legacy.pages,
+    method = "legacy",
+    confirmed = unique,
+    title = legacy.title,
+    edition_label = legacy.edition_format,
+  })
+  if not unique then
+    store:savePlanItem({ book_id = book_id, state = "needs_confirm",
+      suggest_reason = require("hardcover/lib/sync/planner").DUPLICATE_REASON })
+  end
 end
 
 return HardcoverSettings

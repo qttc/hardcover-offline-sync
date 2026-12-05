@@ -9,7 +9,9 @@ local STATUS_RANK = { [STATUS.TO_READ] = 1, [STATUS.READING] = 2, [STATUS.FINISH
 local UNDECIDED = { new = true, matched = true, unlinked = true, needs_confirm = true }
 local REVIEW = { new = true, matched = true, needs_confirm = true }
 
-local Planner = {}
+local Planner = {
+  DUPLICATE_REASON = "Две книги привязаны к одной на Hardcover",
+}
 Planner.__index = Planner
 
 function Planner:new(o)
@@ -133,6 +135,24 @@ function Planner:collect()
   return books
 end
 
+-- Two local books on one Hardcover book are how wrong old auto-links surface (ARCHITECTURE §7).
+-- A book the user already decided keeps its decision.
+function Planner:flagDuplicates()
+  local count = {}
+  for _, entry in ipairs(self.links) do
+    count[entry.link.hc_book_id] = (count[entry.link.hc_book_id] or 0) + 1
+  end
+  self.store:transaction(function()
+    for _, entry in ipairs(self.links) do
+      local item = self.items[entry.book.id]
+      if count[entry.link.hc_book_id] > 1 and (UNDECIDED[item.state] or item.state == "in_sync") then
+        item.state, item.suggest_reason = "needs_confirm", Planner.DUPLICATE_REASON
+        self.store:savePlanItem(item)
+      end
+    end
+  end)
+end
+
 function Planner:build()
   local books = self:collect()
   local summary = { books = #books, review = 0 }
@@ -148,6 +168,7 @@ function Planner:build()
     else
       summary.error = err
     end
+    self:flagDuplicates()
   end
   for _, item in pairs(self.items) do
     if REVIEW[item.state] and item.suggest_status then

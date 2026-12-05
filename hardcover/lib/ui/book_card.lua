@@ -157,7 +157,7 @@ end
 
 function BookCard:reasonText(width)
   local item = self.draft.item
-  local suggested = CardDraft.STATUS_NAME[tonumber(item.suggest_status)]
+  local suggested = CardDraft.STATUS_NAME[item.suggest_status]
   local reason = item.suggest_reason or ""
   return paragraph(suggested and "Предложено: " .. suggested .. ". " .. reason or reason, width)
 end

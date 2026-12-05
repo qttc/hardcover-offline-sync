@@ -38,6 +38,11 @@ local function fakeStore()
     local a = self.actions[id]
     a.state, a.remote_id, a.sent_payload = "sent", remote_id, payload
   end
+  function store:retryFailed(max_attempts)
+    for _, a in ipairs(self:actionsInState("failed")) do
+      if (a.attempts or 0) < max_attempts then a.state = "pending" end
+    end
+  end
   function store:markFailed(id, err) self.actions[id].state, self.actions[id].last_error = "failed", err end
   function store:actionsInState(state)
     local rows = {}
@@ -172,7 +177,7 @@ describe("Engine:run", function()
 
     assert.are.same({ "updateRead", "createJournalEntry" }, names(api))
     assert.are.equal(40, api.calls[1][2])
-    assert.are.equal("2026-11-01", api.calls[1][3].started_at)
+    assert.are.equal("2026-10-30", api.calls[1][3].started_at, "the earlier start on the server stays")
     assert.are.equal(3, api.calls[2][2].privacy_setting_id)
     assert.are.equal(100, api.calls[2][2].metadata.position.value)
   end)

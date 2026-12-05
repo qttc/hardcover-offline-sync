@@ -1,6 +1,5 @@
 local json = require("json")
 
-local HARDCOVER = require("hardcover/lib/constants/hardcover")
 local PageMapper = require("hardcover/lib/page_mapper")
 local Planner = require("hardcover/lib/sync/planner")
 
@@ -31,17 +30,17 @@ end
 
 -- v0: insert_user_book creates a read started today; it comes back in the answer.
 -- A book already on the shelf gets update_user_book by id: an assignment, safe to repeat, no second read.
+-- A book not on the shelf waits for its status: a guessed one would land on Hardcover as the user's choice.
 function Steps:sendShelf(book, ctx, status, first_day)
-  if ctx.user_book_id and not status then
-    return true
+  if not status then
+    return ctx.user_book_id ~= nil
   end
-  local object = { status_id = status and status.payload.status_id or HARDCOVER.STATUS.READING,
-    edition_id = ctx.link.hc_edition_id }
+  local object = { status_id = status.payload.status_id, edition_id = ctx.link.hc_edition_id }
   local user_book
   if ctx.user_book_id then
     user_book = self:send(book, status, "updateUserBook", ctx.user_book_id, object)
   else
-    local occurred_at = first_day and first_day.occurred_at or status and status.occurred_at
+    local occurred_at = first_day and first_day.occurred_at or status.occurred_at
     object.book_id, object.privacy_setting_id = ctx.link.hc_book_id, self:privacy()
     object.action_at = isoTime(occurred_at)
     user_book = self:send(book, status, "insertUserBook", object)
@@ -131,17 +130,23 @@ function Steps:sendJournal(book, ctx, entries)
 end
 
 -- Dates come from the wizard decision; a book linked without one starts on its first pending day.
+-- A read on the server that started earlier keeps its date: statistics may begin after the user started the book.
 function Steps:context(book, groups)
   local link = self.store:activeLink(book.id)
   local item = self.store:planItem(book.id) or {}
   local dates = groups.read and groups.read.payload or item
   local read = Planner.lastRead(link.remote_seen)
   local first_day = groups.days[1]
+  local started_at = Planner.isoDate(dates.started_at or first_day and first_day.occurred_at)
+  local remote_started_at = read and read.started_at
+  if remote_started_at and (not started_at or remote_started_at < started_at) then
+    started_at = remote_started_at
+  end
   return {
     link = link,
     user_book_id = link.user_book_id,
     read = read,
-    started_at = Planner.isoDate(dates.started_at or first_day and first_day.occurred_at) or read and read.started_at,
+    started_at = started_at,
     finished_at = Planner.isoDate(dates.finished_at),
     daily = item.daily,
   }

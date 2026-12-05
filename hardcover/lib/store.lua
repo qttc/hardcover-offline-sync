@@ -187,6 +187,18 @@ function Store:saveRemote(link_id, user_book, created_shelf)
   ]], encode(user_book), encode(user_book or {}), user_book and user_book.id, bool(created_shelf), link_id)
 end
 
+-- Day actions of the link before a date, oldest first: what deriveDays does not read from statistics again.
+function Store:recordedDays(link_id, before_date)
+  return queryRows([[
+    SELECT key, payload, occurred_at FROM action
+    WHERE link_id = ? AND key >= 'day:1:' AND key < ? AND state != 'superseded' ORDER BY key
+  ]], link_id, "day:1:" .. before_date)
+end
+
+function Store:setDerivedDay(link_id, date)
+  run("UPDATE link SET derived_day = ? WHERE id = ?", date, link_id)
+end
+
 -- A changed payload of an already sent or skipped action (a day read further) goes back to the queue.
 function Store:upsertAction(action)
   run([[
@@ -222,6 +234,11 @@ function Store:markFailed(action_id, err)
   run("UPDATE action SET state = 'failed', last_error = ? WHERE id = ?", tostring(err), action_id)
 end
 
+-- A failed action goes back to the queue at the start of a run until it has used up its attempts.
+function Store:retryFailed(max_attempts)
+  run("UPDATE action SET state = 'pending' WHERE state = 'failed' AND attempts < ?", max_attempts)
+end
+
 function Store:setActionState(action_id, state)
   run("UPDATE action SET state = ? WHERE id = ?", state, action_id)
 end
@@ -230,11 +247,15 @@ function Store:actionsInState(state)
   return queryRows("SELECT * FROM action WHERE state = ?", state)
 end
 
--- What the engine may send now: a conflict waits for the user's choice.
+-- What the engine may send now: a book the user decided (a status action on its link) or one the shelf already
+-- agrees with. A conflict or a shared Hardcover book waits for the user's choice.
 local SENDABLE = [[
   FROM action JOIN link ON link.id = action.link_id JOIN book ON book.id = action.book_id
     LEFT JOIN plan_item ON plan_item.book_id = action.book_id
-  WHERE action.state = 'pending' AND link.active = 1 AND link.confirmed = 1 AND plan_item.state IS NOT 'conflict'
+  WHERE action.state = 'pending' AND link.active = 1 AND link.confirmed = 1
+    AND coalesce(plan_item.state, 'new') NOT IN ('conflict', 'needs_confirm')
+    AND (plan_item.state = 'in_sync'
+      OR EXISTS(SELECT 1 FROM action decided WHERE decided.link_id = link.id AND decided.type = 'status'))
 ]]
 
 function Store:pendingBooks()

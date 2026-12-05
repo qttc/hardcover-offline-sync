@@ -10,6 +10,14 @@ Fake.__index = Fake
 -- A kill leaves the engine coroutine suspended forever: nothing after the request runs, like a crashed device.
 Fake.KILLED = setmetatable({}, { __tostring = function() return "KILLED" end })
 
+-- A kill outside the engine coroutine (the plan's shelf request) unwinds the call stack instead.
+local function kill()
+  if coroutine.running() then
+    coroutine.yield(Fake.KILLED)
+  end
+  error(Fake.KILLED, 0)
+end
+
 local function copy(value)
   if type(value) ~= "table" or value == json.util.null then
     return value
@@ -248,13 +256,13 @@ for name, handler in pairs(handlers) do
     elseif kind == "api" then
       return apiError("Something went wrong")
     elseif kind == "kill_before" then
-      coroutine.yield(Fake.KILLED)
+      kill()
     end
     local result, err = handler(self, unpack(copy(args)))
     if kind == "lost_response" then
       return nil, { completed = false }
     elseif kind == "kill_after" then
-      coroutine.yield(Fake.KILLED)
+      kill()
     end
     return copy(result), err
   end
