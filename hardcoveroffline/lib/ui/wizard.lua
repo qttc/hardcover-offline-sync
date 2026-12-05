@@ -24,8 +24,8 @@ function Wizard:new(o)
 end
 
 -- Rows are plan items joined with their book; the card and the matcher address a book by id.
-local function reviewBooks(store)
-  local books = store:reviewItems()
+local function reviewBooks(store, all)
+  local books = store:reviewItems(all)
   for _i, book in ipairs(books) do
     book.id = book.book_id
   end
@@ -77,7 +77,8 @@ function Wizard:load(on_nothing_new)
   if #unlinked_ids > 0 then
     self.auto_count = self.matcher:matchAll(unlinked_ids).accepted
   end
-  self.books = reviewBooks(self.store)
+  -- From the menu the wizard goes over every book again; as the first step of a sync, only those waiting for a card.
+  self.books = reviewBooks(self.store, not on_nothing_new)
   self.first_run = not self.store:hasSuccessfulRun()
   if on_nothing_new then
     self.books = cardBooks(self.books, unlinked_ids)
@@ -116,7 +117,7 @@ function Wizard:close()
   local current = self.current
   self.current = nil
   if current then
-    UIManager:close(current)
+    UIManager:close(current, "full") -- e-ink: without a refresh type the screen under it is not redrawn
   end
   Log.event("wizard", { step = "close" })
   Log.event("memory", { kb = math.floor(collectgarbage("count")) })

@@ -112,7 +112,7 @@ function Flow:close()
   local page = self.page
   self.page = nil
   if page then
-    UIManager:close(page)
+    UIManager:close(page, "full")
   end
 end
 

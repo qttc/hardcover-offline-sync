@@ -21,7 +21,7 @@ local function inert() end
 local function radioList(card, title, items, on_pick, info)
   for _i, item in ipairs(items) do
     item.callback = function(menu)
-      UIManager:close(menu)
+      UIManager:close(menu, "full")
       on_pick(item)
     end
   end

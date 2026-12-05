@@ -153,7 +153,7 @@ function SyncProgress:close()
   local page = self.page
   self.page, self.live, self.head, self.bar, self.current = nil, nil, nil, nil, nil
   if page then
-    UIManager:close(page)
+    UIManager:close(page, "full")
   end
 end
 

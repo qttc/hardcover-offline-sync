@@ -16,7 +16,7 @@ local function toItems(list, toItem, on_pick)
   for i, value in ipairs(list or {}) do
     items[i] = toItem(value, i)
     items[i].callback = function(menu)
-      UIManager:close(menu)
+      UIManager:close(menu, "full")
       on_pick(value)
     end
   end

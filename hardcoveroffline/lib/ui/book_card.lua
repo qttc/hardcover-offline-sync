@@ -71,7 +71,7 @@ function BookCard.open(services, book, on_saved)
   UIManager:show(BookCard:new { store = services.store, matcher = services.matcher, book = book, next_text = _("Save"),
     on_next = function(card)
       services.planner:decide(book.id, CardDraft.decision(card.draft))
-      UIManager:close(card)
+      UIManager:close(card, "full")
       if on_saved then
         on_saved()
       end

@@ -80,13 +80,14 @@ function Plan:attention()
 end
 
 -- Books the wizard still has to show, most recently opened first.
-function Plan:reviewItems()
+-- all: every book with a plan item, for «Wizard» opened from the menu to go over the books again.
+function Plan:reviewItems(all)
   return self.queryRows(([[
     SELECT plan_item.*, book.title, book.authors, book.md5, book.source, book.last_open
     FROM plan_item JOIN book ON book.id = plan_item.book_id
-    WHERE plan_item.state IN (%s)
+    WHERE %s
     ORDER BY book.last_open DESC
-  ]]):format(REVIEW_STATES))
+  ]]):format(all and "1 = 1" or "plan_item.state IN (" .. REVIEW_STATES .. ")"))
 end
 
 return Plan

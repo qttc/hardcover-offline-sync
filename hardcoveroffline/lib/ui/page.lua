@@ -75,7 +75,7 @@ function Page:onClose()
   if self.close_callback then
     self.close_callback()
   else
-    UIManager:close(self)
+    UIManager:close(self, "full") -- e-ink: without a refresh type the screen under it is not redrawn
   end
   return true
 end
