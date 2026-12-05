@@ -30,11 +30,25 @@ function MatchPickers.pickBook(card)
   local function toItem(candidate, index)
     return CardDraft.candidateItem(candidate, index, has_link)
   end
-  UIManager:show(Page.list { title = _("Pick a book"), subtitle = card.book.title, query = card.book.title,
-    items = toItems(CardDraft.pickerCandidates(card.draft), toItem, pick),
-    on_search = function(query)
-      return toItems(card.matcher:search(card.book.id, query), CardDraft.candidateItem, pick)
-    end })
+  local function search(query)
+    return toItems(card.matcher:search(card.book.id, query), CardDraft.candidateItem, pick)
+  end
+  local function show(items)
+    local list = Page.list { title = _("Pick a book"), subtitle = card.book.title, query = card.book.title,
+      items = items, on_search = search }
+    UIManager:show(list)
+    if #items == 0 then
+      list:onLeftButtonTap() -- nothing found: open the search field instead of an empty list
+    end
+  end
+  local candidates = CardDraft.pickerCandidates(card.draft)
+  if #candidates > 0 then
+    return show(toItems(candidates, toItem, pick))
+  end
+  -- No candidates from the wizard's match (none found, or that request was cut): search by title now.
+  Trapper:wrap(function()
+    show(search(card.book.title))
+  end)
 end
 
 function MatchPickers.pickEdition(card)
