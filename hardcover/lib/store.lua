@@ -167,6 +167,10 @@ function Store:upsertBook(book)
   return queryRow("SELECT id FROM book WHERE md5 = ?", book.md5).id
 end
 
+function Store:book(book_id)
+  return queryRow("SELECT * FROM book WHERE id = ?", book_id)
+end
+
 function Store:bookByMd5(md5)
   return queryRow("SELECT * FROM book WHERE md5 = ?", md5)
 end
@@ -197,6 +201,21 @@ function Store:setLink(book_id, link)
     end
   end)
   return link_id
+end
+
+-- Changing the edition keeps the link: a new link would send every sent day again.
+function Store:updateLink(link_id, link)
+  run("UPDATE link SET hc_edition_id = ?, edition_pages = ?, method = ?, confirmed = ? WHERE id = ?",
+    link.hc_edition_id, link.edition_pages, link.method, bool(link.confirmed), link_id)
+end
+
+-- remote_before keeps the shelf as it was before the plugin touched it; {} means the book was not there.
+function Store:saveRemote(link_id, user_book, created_shelf)
+  run([[
+    UPDATE link SET remote_seen = ?, remote_before = coalesce(remote_before, ?),
+      user_book_id = coalesce(?, user_book_id), created_shelf = max(created_shelf, ?)
+    WHERE id = ?
+  ]], encode(user_book), encode(user_book or {}), user_book and user_book.id, bool(created_shelf), link_id)
 end
 
 -- A changed payload of an already sent or skipped action (a day read further) goes back to the queue.
@@ -234,6 +253,39 @@ function Store:markFailed(action_id, err)
   run("UPDATE action SET state = 'failed', last_error = ? WHERE id = ?", tostring(err), action_id)
 end
 
+function Store:setActionState(action_id, state)
+  run("UPDATE action SET state = ? WHERE id = ?", state, action_id)
+end
+
+function Store:actionsInState(state)
+  return queryRows("SELECT * FROM action WHERE state = ?", state)
+end
+
+-- What the engine may send now: a conflict waits for the user's choice.
+local SENDABLE = [[
+  FROM action JOIN link ON link.id = action.link_id JOIN book ON book.id = action.book_id
+    LEFT JOIN plan_item ON plan_item.book_id = action.book_id
+  WHERE action.state = 'pending' AND link.active = 1 AND link.confirmed = 1 AND plan_item.state IS NOT 'conflict'
+]]
+
+function Store:pendingBooks()
+  return queryRows("SELECT DISTINCT book.id, book.title " .. SENDABLE .. " ORDER BY book.title")
+end
+
+function Store:pendingCount()
+  return queryRow("SELECT count(*) AS count " .. SENDABLE).count
+end
+
+function Store:startRun()
+  run("INSERT INTO sync_run(started_at) VALUES(?)", os.time())
+  return toLua(conn:rowexec("SELECT last_insert_rowid()"))
+end
+
+function Store:finishRun(run_id, result, sent, failed)
+  run("UPDATE sync_run SET finished_at = ?, result = ?, sent = ?, failed = ? WHERE id = ?",
+    os.time(), result, sent, failed, run_id)
+end
+
 function Store:planItem(book_id)
   return queryRow("SELECT * FROM plan_item WHERE book_id = ?", book_id)
 end
@@ -250,7 +302,7 @@ function Store:savePlanItem(item)
     values[k] = JSON_FIELDS[k] and encode(v) or v
   end
   values.state = values.state or "new"
-  values.daily = item.daily ~= nil and bool(item.daily) or nil
+  values.daily = item.daily ~= nil and bool(item.daily and item.daily ~= 0) or nil -- read back as 0/1
   stmt:bindkv(values):step()
 end
 

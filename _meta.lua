@@ -1,7 +1,7 @@
 local _ = require("gettext")
 return {
-  name = "hardcoverapp",
-  fullname = _("Hardcover"),
-  description = _([[Synchronize reading progress to Hardcover.app]]),
+  name = "hardcoveroffline",
+  fullname = _("Hardcover Offline Sync"),
+  description = _([[Keeps an offline reading journal and syncs it to Hardcover.app in confirmed batches.]]),
   version = "0.4.0"
 }

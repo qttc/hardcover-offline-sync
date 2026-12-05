@@ -1,20 +1,13 @@
--- wrapper around hardcover_api to add higher level methods
+-- Book-level actions of the open document: linking and the local journal of status, rating and quotes.
 local _ = require("gettext")
 local logger = require("logger")
 local util = require("util")
 
 local UIManager = require("ui/uimanager")
 
-local Notification = require("ui/widget/notification")
-local InfoMessage = require("ui/widget/infomessage")
-
 local Api = require("hardcover/lib/hardcover_api")
 local Book = require("hardcover/lib/book")
 local User = require("hardcover/lib/user")
-
-local SETTING = require("hardcover/lib/constants/settings")
-
-local cache = {}
 
 local Hardcover = {}
 Hardcover.__index = Hardcover
@@ -49,108 +42,23 @@ function Hardcover:showLinkBookDialog(force_search, link_callback)
   )
 end
 
-function Hardcover:cacheRandomBooks()
-  local user_id = User:getId()
-
-  local books, error = Api:getRandomToRead(user_id, 10)
-  if error then
-    UIManager:show(InfoMessage:new {
-      text = _("Error fetching to-read list"),
-      icon = "notice-warning",
-      timeout = 2
-    })
-    return
-  end
-
-  cache.random_books = books
-  return books
-end
-
-function Hardcover:showRandomBookDialog()
-  self.wifi:wifiPrompt(function(wifi_enabled)
-    local books = cache.random_books
-    if not books then
-      books = self:cacheRandomBooks()
-    end
-
-    if not cache.random_books or #cache.random_books == 0 then
-      UIManager:show(Notification:new {
-        text = "No books found on Want to Read list",
-        timeout = 4
+-- A link chosen by hand is confirmed: unsent actions of the previous link move to it.
+function Hardcover:linkBook(book)
+  local store = self.settings:store()
+  store:transaction(function()
+    local book_id = self.settings:ensureBook(self.ui.document.file)
+    if book_id then
+      store:setLink(book_id, {
+        hc_book_id = book.book_id,
+        hc_edition_id = book.edition_id,
+        edition_pages = book.pages,
+        method = "manual",
+        confirmed = true,
       })
-
-      if wifi_enabled then
-        UIManager:nextTick(function()
-          self.wifi:wifiDisablePrompt()
-        end)
-      end
-
-      return
     end
-
-    self.dialog_manager:buildBookListDialog("Suggest a book", cache.random_books, function()
-      books = self:cacheRandomBooks()
-      if books then
-        self.dialog_manager:updateRandomBooks(books)
-      end
-    end, wifi_enabled)
   end)
 end
 
-function Hardcover:updateCurrentBookStatus(status, privacy_setting_id)
-  self.cache:updateBookStatus(self.ui.document.file, status, privacy_setting_id)
-  if not self.state.book_status.id then
-    self.dialog_manager:showError("Book status could not be updated")
-  end
-end
-
-function Hardcover:changeBookVisibility(visibility)
-  self.cache:cacheUserBook()
-
-  if self.state.book_status.id then
-    self:updateCurrentBookStatus(self.state.book_status.status_id, visibility)
-  end
-end
-
-function Hardcover:linkBook(book)
-  local filename = self.ui.document.file
-
-  local delete = {}
-  local clear_keys = { "book_id", "edition_id", "edition_format", "pages", "title" }
-  for _, key in ipairs(clear_keys) do
-    if book[key] == nil then
-      table.insert(delete, key)
-    end
-  end
-
-  local new_settings = {
-    book_id = book.book_id,
-    edition_id = book.edition_id,
-    edition_format = Book:editionFormatName(book.edition_format, book.reading_format_id),
-    pages = book.pages,
-    title = book.title,
-    _delete = delete
-  }
-
-  self.settings:updateBookSetting(filename, new_settings)
-  self.cache:cacheUserBook()
-
-  if book.book_id and self.state.book_status.id then
-    if new_settings.edition_id and new_settings.edition_id ~= self.state.book_status.edition_id then
-      -- update edition
-      self.state.book_status = Api:updateUserBook(
-        new_settings.book_id,
-        self.state.book_status.status_id,
-        self.state.book_status.privacy_setting_id,
-        new_settings.edition_id
-      ) or {}
-    end
-  end
-
-  return true
-end
-
--- could be moved to book search model
 function Hardcover:findBookOptions(force_search)
   local props = self.ui.document:getProps()
   local identifiers = Book:parseIdentifiers(props.identifiers)
@@ -174,87 +82,102 @@ function Hardcover:findBookOptions(force_search)
   return title, result, err
 end
 
-function Hardcover:autolinkBook(book)
-  if not book then
+-- Without a confirmed link the action has nowhere to go: status and rating wait in plan_item for the wizard.
+-- Returns true when something was saved.
+function Hardcover:recordAction(file, action, plan_field, plan_value)
+  local store = self.settings:store()
+  local saved = false
+  store:transaction(function()
+    local book_id = self.settings:ensureBook(file)
+    local link = book_id and store:activeLink(book_id)
+    if link and link.confirmed == 1 then
+      action.book_id, action.link_id, action.occurred_at = book_id, link.id, os.time()
+      store:upsertAction(action)
+      saved = true
+    elseif book_id and plan_field then
+      local item = store:planItem(book_id) or { book_id = book_id }
+      item[plan_field] = plan_value
+      if item.daily ~= nil then
+        item.daily = item.daily == 1 -- planItem returns 0/1, savePlanItem expects a boolean
+      end
+      store:savePlanItem(item)
+      saved = true
+    end
+  end)
+  return saved
+end
+
+function Hardcover:recordStatus(file, status_id, source)
+  return self:recordAction(file, {
+    type = "status",
+    key = ("status:1:%d"):format(status_id),
+    payload = { status_id = status_id },
+    source = source,
+  }, "status", status_id)
+end
+
+function Hardcover:recordRating(rating)
+  return self:recordAction(self.ui.document.file, {
+    type = "rating",
+    key = "rating",
+    payload = { rating = rating },
+    source = "user",
+  }, "rating", rating)
+end
+
+function Hardcover:showJournalDialog(text, raw_page, event_type)
+  local link = self.settings:currentLink()
+  if not (link and link.confirmed == 1) then
+    self.dialog_manager:showError(_("Link the book to Hardcover first"))
     return
   end
 
-  local linked = self:linkBook(book)
-  if linked then
-    UIManager:show(Notification:new {
-      text = _("Linked to: " .. book.title),
-    })
-  end
-end
+  local PageMapper = require("hardcover/lib/page_mapper")
+  local JournalDialog = require("hardcover/lib/ui/journal_dialog")
+  local sha2 = require("ffi/sha2")
 
-function Hardcover:linkBookByIsbn(identifiers)
-  if identifiers.isbn_10 or identifiers.isbn_13 then
-    local user_id = User:getId()
-    local book_lookup = Api:findBookByIdentifiers({
-      isbn_10 = identifiers.isbn_10,
-      isbn_13 = identifiers.isbn_13
-    },
-      user_id
-    )
-    if book_lookup then
-      self:autolinkBook(book_lookup)
-      return true
-    end
-  end
-end
+  local file = self.ui.document.file
+  local edition_pages = link.edition_pages
+  local pct, page = PageMapper:new({ state = {}, ui = self.ui })
+    :getRemotePagePercent(raw_page, self.ui.document:getPageCount(), edition_pages)
 
-function Hardcover:linkBookByHardcover(identifiers)
-  if identifiers.book_slug or identifiers.edition_id then
-    local user_id = User:getId()
-    local book_lookup = Api:findBookByIdentifiers(
-      { book_slug = identifiers.book_slug, edition_id = identifiers.edition_id }, user_id)
-    if book_lookup then
-      self:autolinkBook(book_lookup)
-      return true
-    end
-  end
-end
-
-function Hardcover:linkBookByTitle()
-  local props = self.ui.document:getProps()
-
-  local results = Api:findBooks(props.title, props.authors, User:getId())
-  if results and #results > 0 then
-    self:autolinkBook(results[1])
-    return true
-  end
-end
-
-function Hardcover:tryAutolink()
-  if self.settings:bookLinked() then
-    return
-  end
-
-  local props = self.ui.document:getProps()
-
-  local identifiers = Book:parseIdentifiers(props.identifiers)
-  if ((identifiers.isbn_10 or identifiers.isbn_13) and self.settings:readSetting(SETTING.LINK_BY_ISBN))
-    or ((identifiers.book_slug or identifiers.edition_id) and self.settings:readSetting(SETTING.LINK_BY_HARDCOVER))
-    or (props.title and self.settings:readSetting(SETTING.LINK_BY_TITLE)) then
-    self.wifi:withWifi(function()
-      self:_runAutolink(identifiers)
-    end)
-  end
-end
-
-function Hardcover:_runAutolink(identifiers)
-  local linked = false
-  if self.settings:readSetting(SETTING.LINK_BY_ISBN) then
-    linked = self:linkBookByIsbn(identifiers)
-  end
-
-  if not linked and self.settings:readSetting(SETTING.LINK_BY_HARDCOVER) then
-    linked = self:linkBookByHardcover(identifiers)
-  end
-
-  if not linked and self.settings:readSetting(SETTING.LINK_BY_TITLE) then
-    self:linkBookByTitle()
-  end
+  local dialog
+  dialog = JournalDialog:new {
+    input = text,
+    event_type = event_type,
+    edition_id = link.hc_edition_id,
+    edition_format = _("Linked edition"),
+    page = page,
+    pages = edition_pages,
+    privacy_setting_id = tonumber(self.settings:store():meta("privacy")) or 1,
+    select_edition_callback = function() end,
+    save_dialog_callback = function(entry)
+      local saved = self:recordAction(file, {
+        type = entry.event_type,
+        key = entry.event_type .. ":" .. sha2.md5(entry.text .. "|" .. entry.page),
+        payload = {
+          entry = entry.text,
+          pct = edition_pages and entry.page / edition_pages or pct,
+          page = entry.page,
+          privacy = entry.privacy_setting_id,
+          tags = entry.tags,
+          hidden_tags = entry.hidden_tags,
+        },
+        source = "user",
+      })
+      if not saved then
+        return false, _("Could not be saved")
+      end
+      UIManager:nextTick(function()
+        UIManager:close(dialog)
+      end)
+      return true, _("Saved, will be sent with the next sync")
+    end,
+  }
+  -- scroll to the bottom instead of overscroll displayed
+  dialog._input_widget:scrollToBottom()
+  UIManager:show(dialog)
+  dialog:onShowKeyboard()
 end
 
 return Hardcover

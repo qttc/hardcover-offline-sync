@@ -1,0 +1,134 @@
+local HARDCOVER = require("hardcover/lib/constants/hardcover")
+local CardDraft = require("hardcover/lib/ui/card_draft")
+
+local STATUS = HARDCOVER.STATUS
+
+local function fakeStore(item, link)
+  return {
+    saved = nil,
+    planItem = function() return item end,
+    activeLink = function() return link end,
+    savePlanItem = function(self, saved) self.saved = saved end,
+  }
+end
+
+local TITLE_MATCH = { hc_book_id = 7, title = "Имя ветра", method = "title" }
+local ISBN_MATCH = { hc_book_id = 8, hc_edition_id = 80, edition_pages = 704, title = "Страхи мудреца", method = "isbn" }
+
+local function load(item, link)
+  return CardDraft.load(fakeStore(item, link), { id = 1, md5 = "abc" })
+end
+
+describe("CardDraft", function()
+  describe("Дальше", function()
+    it("is disabled without a status", function()
+      local draft = load({ book_id = 1, candidates = { ISBN_MATCH } })
+
+      assert.is_false(CardDraft.canProceed(draft))
+    end)
+
+    it("is disabled while a title match is unconfirmed", function()
+      local draft = load({ book_id = 1, suggest_status = STATUS.FINISHED, candidates = { TITLE_MATCH } })
+
+      assert.is_false(CardDraft.canProceed(draft))
+      draft.link.confirmed = true
+      assert.is_true(CardDraft.canProceed(draft))
+    end)
+
+    it("is enabled for an ISBN match with a suggested status", function()
+      local draft = load({ book_id = 1, suggest_status = STATUS.FINISHED, candidates = { ISBN_MATCH } })
+
+      assert.is_true(CardDraft.canProceed(draft))
+    end)
+
+    it("is disabled for a confirmed link flagged as a duplicate", function()
+      local draft = load({ book_id = 1, state = "needs_confirm", status = STATUS.READING, candidates = { ISBN_MATCH } },
+        { hc_book_id = 8, method = "legacy", confirmed = 1 })
+
+      assert.is_false(CardDraft.canProceed(draft))
+      assert.are.equal("Страхи мудреца", draft.link.title)
+    end)
+  end)
+
+  it("resets confirmation when the match switches to a title candidate", function()
+    local draft = load({ book_id = 1, status = STATUS.FINISHED, candidates = { TITLE_MATCH } })
+    draft.link.confirmed = true
+
+    CardDraft.setMatch(draft, { hc_book_id = 9, title = "Другая" }, "title")
+
+    assert.is_false(draft.link.confirmed)
+    assert.are.equal(9, draft.link.hc_book_id)
+    assert.is_false(CardDraft.canProceed(draft))
+  end)
+
+  it("keeps a manual pick confirmed", function()
+    local draft = load({ book_id = 1, status = STATUS.FINISHED, candidates = { TITLE_MATCH } })
+
+    CardDraft.setMatch(draft, { hc_book_id = 9 }, "manual")
+
+    assert.is_true(CardDraft.canProceed(draft))
+  end)
+
+  describe("rating", function()
+    local function rated(value)
+      local draft = load({ book_id = 1 })
+      CardDraft.setRating(draft, value)
+      return draft.rating
+    end
+
+    it("keeps values on the 0.5 grid between 0.5 and 5", function()
+      assert.are.equal(4.5, rated(4.5))
+      assert.are.equal(4.5, rated(4.3))
+      assert.are.equal(0.5, rated(0.2))
+      assert.are.equal(5, rated(7))
+    end)
+
+    it("treats zero and nil as no rating", function()
+      assert.is_nil(rated(0))
+      assert.is_nil(rated(nil))
+    end)
+
+    it("formats with a comma", function()
+      assert.are.equal("4,5", CardDraft.formatRating(4.5))
+      assert.are.equal("4", CardDraft.formatRating(4))
+      assert.are.equal("–", CardDraft.formatRating(nil))
+    end)
+  end)
+
+  describe("decision", function()
+    local function decided(status)
+      local draft = load({ book_id = 1, status = status, started_at = 100, finished_at = 200, rating = 4,
+        candidates = { ISBN_MATCH } })
+      return CardDraft.decision(draft)
+    end
+
+    it("sends the finish date only for Read", function()
+      assert.are.equal(200, decided(STATUS.FINISHED).finished_at)
+      assert.is_nil(decided(STATUS.READING).finished_at)
+      assert.is_nil(decided(STATUS.DNF).finished_at)
+    end)
+
+    it("sends the rating only for Read and DNF", function()
+      assert.are.equal(4, decided(STATUS.DNF).rating)
+      assert.is_nil(decided(STATUS.READING).rating)
+    end)
+
+    it("carries the link of the match", function()
+      local link = decided(STATUS.FINISHED).link
+
+      assert.are.same({ hc_book_id = 8, hc_edition_id = 80, edition_pages = 704, method = "isbn", confirmed = true },
+        link)
+    end)
+  end)
+
+  it("saves the draft into the plan item with daily as a boolean", function()
+    local store = fakeStore({ book_id = 1, daily = 1 })
+    local draft = CardDraft.load(store, { id = 1 })
+    draft.status = STATUS.READING
+
+    CardDraft.save(store, draft)
+
+    assert.are.equal(STATUS.READING, store.saved.status)
+    assert.is_true(store.saved.daily)
+  end)
+end)
