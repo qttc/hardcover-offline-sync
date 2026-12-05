@@ -1,5 +1,7 @@
 local json = require("json")
 
+local unpack = unpack or table.unpack -- LuaJIT on the device, Lua 5.x under busted
+
 -- The user's shelf: account, user_books, reads and journal entries. Every write returns nil + err on failure.
 local Shelf = {}
 
@@ -35,19 +37,30 @@ function Shelf:me()
   return me
 end
 
+-- Hardcover's Hasura may cap the rows of one answer: a whole library in one request could come back cut short
+-- and read as books missing from the shelf. A chunk of book ids stays well under the cap.
+local USER_BOOKS_CHUNK = 50
+
 -- Unlike a single lookup, a failed request is nil + err; {} means none of the books is on the shelf.
 function Shelf:findUserBooks(book_ids, user_id)
-  local result, err = self:query([[
-    query ($ids: [Int!], $userId: Int!) {
-      user_books(where: { book_id: { _in: $ids }, user_id: { _eq: $userId }}) {
-        ...UserBookParts
+  local user_books = {}
+  for first = 1, #book_ids, USER_BOOKS_CHUNK do
+    local ids = { unpack(book_ids, first, first + USER_BOOKS_CHUNK - 1) }
+    local result, err = self:query([[
+      query ($ids: [Int!], $userId: Int!) {
+        user_books(where: { book_id: { _in: $ids }, user_id: { _eq: $userId }}) {
+          ...UserBookParts
+        }
       }
-    }
-  ]] .. USER_BOOK_FRAGMENT, { ids = book_ids, userId = user_id })
-  if not result or not result.user_books then
-    return nil, err
+    ]] .. USER_BOOK_FRAGMENT, { ids = ids, userId = user_id })
+    if not result or not result.user_books then
+      return nil, err
+    end
+    for _, user_book in ipairs(result.user_books) do
+      table.insert(user_books, user_book)
+    end
   end
-  return result.user_books
+  return user_books
 end
 
 function Shelf:insertUserBook(object)

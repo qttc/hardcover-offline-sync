@@ -146,7 +146,7 @@ function Engine:finish()
 end
 
 function Engine:sendAll()
-  Recovery.settle(self.store)
+  local held = Recovery.settle(self.store)
   self.run_id = self.store:startRun()
   Recovery.journal(self)
   self.total = self.store:pendingCount()
@@ -154,7 +154,9 @@ function Engine:sendAll()
     if self.interrupted then
       break
     end
-    self:sendBook(book)
+    if not held[book.id] then
+      self:sendBook(book)
+    end
   end
 end
 

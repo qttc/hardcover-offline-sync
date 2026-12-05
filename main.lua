@@ -136,11 +136,12 @@ function HardcoverApp:withNetwork(open)
   end)
 end
 
--- New books go through their cards first, then everything is sent; the wizard has built the plan.
+-- New books go through their cards first, then everything is sent. The send builds the plan again: the
+-- matcher's ISBN auto-accepts are decisions made after the wizard's build.
 function HardcoverApp:startSync()
   self:withNetwork(function(services)
     require("hardcoveroffline/lib/ui/wizard"):new(services):show(function()
-      self:runSync(services, { planned = true })
+      self:runSync(services)
     end)
   end)
 end

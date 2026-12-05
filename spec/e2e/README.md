@@ -26,6 +26,8 @@ ljsqlite3 needs the LuaJIT FFI, and busted on this machine is installed for Lua 
 | `support/fake_hardcover.lua` | In-memory Hardcover with the `hardcover_api.lua` surface; records calls; v0 facts; failure injection per request: `offline`, `lost_request`, `lost_response`, `token`, `api`, `kill_before`, `kill_after` (a kill suspends the engine coroutine forever, like a crash) |
 | `support/stats_gen.lua` | `statistics.sqlite3` generator: days with gaps, two sessions a day, fb2 page count change, reading back and forth, dense rows for perf; expected days computed from the rows |
 | `support/app.lua` | The plugin flows without widgets: wizard (build → matchAll → card decisions), sync (build → engine), legacy start (`HardcoverSettings:store()` migration) |
+| `support/ui.lua` | The real `main.lua`, `wizard.lua` and `sync_progress.lua` over inert KOReader widgets; `UIManager:show` records the screens in `Ui.shown` |
+| `third_round_e2e.lua` | Sync now from `startSync` with legacy links and ISBN auto-accept, a book off the shelf before any status went out, a choice recorded during an interrupted send, a stuck quote of a replaced link |
 | `sync_e2e.lua` | 1: 60 days on 4 books |
 | `resilience_e2e.lua` | 2, 3, 8: every failure kind injected at every request position of a sync, then a rerun must converge |
 | `rules_e2e.lua` | 4-7: unconfirmed match, shelf ahead and conflicts, re-derived days, edition change |

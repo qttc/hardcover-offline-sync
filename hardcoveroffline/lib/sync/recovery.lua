@@ -6,20 +6,29 @@ local JOURNAL = { quote = true, note = true }
 -- Failed actions get another try; attempts and last_error stay for the history.
 local Recovery = {}
 
--- Journal entries are not in the shelf answer: they stay in 'sending' for journal() to look up.
+-- Journal entries are not in the shelf answer: they stay in 'sending' for journal() to look up. An action of a
+-- link replaced since has nowhere to go. A choice recorded while the request was out (next_payload) was not
+-- compared with the shelf by this run's plan: its book waits for the next one. Returns those books' ids as a set.
 function Recovery.settle(store)
+  local held = {}
   store:transaction(function()
     for _, action in ipairs(store:actionsInState("sending")) do
       local link = store:activeLink(action.book_id)
       local arrived, remote_id = Compare.onServer(action, link and link.remote_seen, link and link.edition_pages)
-      if arrived then
+      if not (link and link.id == action.link_id) then
+        store:setActionState(action.id, "superseded")
+      elseif arrived then
         store:markSent(action.id, remote_id, action.payload)
       elseif not JOURNAL[action.type] then
+        if action.next_payload then
+          held[action.book_id] = true
+        end
         store:setActionState(action.id, "pending")
       end
     end
     store:retryFailed()
   end)
+  return held
 end
 
 -- An insert_reading_journal repeated after a lost answer is a second entry: the book's entries are asked first.

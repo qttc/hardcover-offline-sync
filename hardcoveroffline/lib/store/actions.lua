@@ -56,9 +56,10 @@ function Actions:retryFailed()
   self.run("UPDATE action SET state = 'pending' WHERE state = 'failed' AND attempts < ?", self.MAX_ATTEMPTS)
 end
 
+-- A superseded action's link is gone: a choice waiting in next_payload is not queued on it.
 function Actions:setActionState(action_id, state)
   self.run("UPDATE action SET state = ? WHERE id = ?", state, action_id)
-  if state ~= "sending" then
+  if state ~= "sending" and state ~= "superseded" then
     queueNext(self, action_id)
   end
 end

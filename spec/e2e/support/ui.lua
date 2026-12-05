@@ -1,0 +1,64 @@
+-- The real main.lua, wizard.lua and sync_progress.lua over inert widgets: every KOReader UI module is a stub whose
+-- methods do nothing and whose new() returns the options table, so a test reads what a screen was given.
+-- UIManager:show records the widgets in Ui.shown. Cards and pages are stubbed too: the wizard's choice of books and
+-- the hand-over to sending are under test, not the drawing.
+local UIManager = require("ui/uimanager")
+
+local Ui = { shown = {} }
+
+local inert = { __index = function() return function() end end }
+
+local function stubModule()
+  local module = setmetatable({}, inert)
+  module.new = function(_, o) return setmetatable(o or {}, inert) end
+  module.extend = function(_, o) return setmetatable(o or {}, { __index = module }) end
+  return module
+end
+
+-- Modules that are not on the path (KOReader's) resolve to stubs while the UI loads.
+local function stubSearcher()
+  return function()
+    return stubModule()
+  end
+end
+
+local loaded
+function Ui.load()
+  if not loaded then
+    package.loaded["hardcoveroffline/lib/ui/page"] = stubModule()
+    package.loaded["hardcoveroffline/lib/ui/book_card"] = stubModule()
+    local searchers = package.loaders or package.searchers
+    table.insert(searchers, stubSearcher)
+    local ok, err = pcall(function()
+      loaded = {
+        main = require("main"),
+        wizard = require("hardcoveroffline/lib/ui/wizard"),
+        sync_progress = require("hardcoveroffline/lib/ui/sync_progress"),
+      }
+    end)
+    table.remove(searchers)
+    assert(ok, err)
+    UIManager.show = function(_, widget) table.insert(Ui.shown, widget) end
+  end
+  Ui.shown = {}
+  return loaded
+end
+
+-- The plugin instance as KOReader starts it, with Wi-Fi on and the given services behind the sync.
+function Ui.app(services)
+  local app = setmetatable({}, { __index = Ui.load().main })
+  app.wifi = { wifiPrompt = function(_, callback) callback() end }
+  app.syncServices = function() return services end
+  return app
+end
+
+-- The last shown widget with the field set, e.g. ok_callback of the confirm box.
+function Ui.lastWith(field)
+  for i = #Ui.shown, 1, -1 do
+    if rawget(Ui.shown[i], field) ~= nil then
+      return Ui.shown[i]
+    end
+  end
+end
+
+return Ui

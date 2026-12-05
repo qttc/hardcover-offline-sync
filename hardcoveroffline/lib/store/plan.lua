@@ -28,9 +28,11 @@ function Plan:pendingBooks()
 end
 
 -- An action stuck in 'sending' counts too: only a run settles it (Recovery), so the run must not be skipped.
+-- One on a replaced link does not: the run settles it as superseded, nothing goes out for it.
 function Plan:pendingCount()
-  return self.queryRow("SELECT (SELECT count(*) " .. sendable(self.MAX_ATTEMPTS)
-    .. ") + (SELECT count(*) FROM action WHERE state = 'sending') AS count").count
+  return self.queryRow("SELECT (SELECT count(*) " .. sendable(self.MAX_ATTEMPTS) .. [[)
+    + (SELECT count(*) FROM action JOIN link ON link.id = action.link_id
+      WHERE action.state = 'sending' AND link.active = 1) AS count]]).count
 end
 
 function Plan:hasSuccessfulRun()

@@ -29,13 +29,17 @@ local function reviewBooks(store)
   return books
 end
 
-local function onlyIds(books, ids)
-  local wanted, result = {}, {}
-  for _i, id in ipairs(ids) do
-    wanted[id] = true
+-- A book with no match from an earlier run waits in attention; one the matcher just looked up gets its card.
+-- Linked books keep theirs: a legacy link is checked on the card before anything goes out.
+local CARD_STATES = { new = true, matched = true, needs_confirm = true }
+
+local function cardBooks(books, matched_ids)
+  local just_matched, result = {}, {}
+  for _i, id in ipairs(matched_ids) do
+    just_matched[id] = true
   end
   for _i, book in ipairs(books) do
-    if wanted[book.id] then
+    if CARD_STATES[book.state] or just_matched[book.id] then
       table.insert(result, book)
     end
   end
@@ -43,8 +47,8 @@ local function onlyIds(books, ids)
 end
 
 -- The matcher accepts ISBN matches suggested as Read on its own (isbn_auto_accept), they leave the review list.
--- With on_nothing_new the wizard is the first step of a sync: it shows only new books and hands over to the
--- sending when there are none. Planning and matching ask Hardcover, so they run inside Trapper.
+-- With on_nothing_new the wizard is the first step of a sync: it shows the books waiting for a card and hands over
+-- to the sending when there are none. Planning and matching ask Hardcover, so they run inside Trapper.
 function Wizard:show(on_nothing_new)
   Trapper:wrap(function() self:load(on_nothing_new) end)
 end
@@ -58,20 +62,20 @@ function Wizard:load(on_nothing_new)
     UIManager:close(info)
     return SyncProgress.showError(err)
   end
-  local new_ids = {}
+  local unlinked_ids = {}
   for _i, book in ipairs(reviewBooks(self.store)) do
     -- A linked book keeps its link: the card shows it, the matcher is not asked again.
     if book.state == "new" and not self.store:activeLink(book.id) then
-      table.insert(new_ids, book.id)
+      table.insert(unlinked_ids, book.id)
     end
   end
-  if #new_ids > 0 then
-    self.auto_count = self.matcher:matchAll(new_ids).accepted
+  if #unlinked_ids > 0 then
+    self.auto_count = self.matcher:matchAll(unlinked_ids).accepted
   end
   self.books = reviewBooks(self.store)
   self.first_run = not self.store:hasSuccessfulRun()
   if on_nothing_new then
-    self.books = onlyIds(self.books, new_ids)
+    self.books = cardBooks(self.books, unlinked_ids)
   end
   UIManager:close(info)
   if #self.books > 0 then

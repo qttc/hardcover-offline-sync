@@ -105,7 +105,7 @@ local DAY1 = os.time({ year = 2026, month = 11, day = 1, hour = 20 })
 local DAY2 = DAY1 + 86400
 
 local function addAction(store, book_id, type, key, payload, occurred_at)
-  table.insert(store.actions, { id = #store.actions + 1, book_id = book_id, type = type, key = key,
+  table.insert(store.actions, { id = #store.actions + 1, book_id = book_id, link_id = book_id, type = type, key = key,
     payload = payload, occurred_at = occurred_at or 0, state = "pending" })
 end
 

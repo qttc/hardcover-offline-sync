@@ -48,6 +48,13 @@ local function fakeStore()
     end
     return rows
   end
+  function store:bookActions(book_id)
+    local rows = {}
+    for _, action in ipairs(self.actions) do
+      if action.book_id == book_id then table.insert(rows, action) end
+    end
+    return rows
+  end
   function store:pendingCount()
     local count = 0
     for _, action in ipairs(self.actions) do
@@ -125,6 +132,28 @@ describe("Planner:build", function()
 
     assert.are.equal("conflict", store.items[1].state)
     assert.are.equal(Planner.REMOVED_REASON, store.items[1].suggest_reason)
+  end)
+
+  -- Third round: a book in sync whose status the plugin never sent kept its days pending forever.
+  it("sends a book in sync, removed on the website before any status went out, to attention", function()
+    local store, _, planner = setup({})
+    store.items[1] = { book_id = 1, state = "in_sync", suggest_status = 2 }
+    store:upsertAction(action(1, "day", "day:1:2026-11-01", { pct = 0.1 }))
+
+    planner:build()
+
+    assert.are.equal("conflict", store.items[1].state)
+    assert.are.equal(Planner.REMOVED_REASON, store.items[1].suggest_reason)
+  end)
+
+  it("leaves a book still to decide to its card when it is not on the shelf", function()
+    local store, _, planner = setup({})
+    store.items[1] = { book_id = 1, state = "new" }
+    store:upsertAction(action(1, "day", "day:1:2026-11-01", { pct = 0.1 }))
+
+    planner:build()
+
+    assert.are.equal("new", store.items[1].state)
   end)
 
   it("never marks a legacy link in sync before its card", function()

@@ -59,14 +59,18 @@ function Planner:suggestFor(book, days)
   return item
 end
 
--- A book removed on the website after the plugin put it there: what is left (days, rating) would wait for a shelf
--- entry forever, and putting the book back is the user's call, so it goes to attention until decided again.
-local function removedFromShelf(link, user_book, actions)
-  if user_book or link.status_sent ~= 1 or #actions == 0 then
+-- A book off the shelf with no status of its own on the way: what is left (days, rating) would wait for a shelf
+-- entry forever, and putting the book back is the user's call, so it goes to attention until decided again. That
+-- holds whether the plugin or the website put it there (in_sync, skipped). A book still to decide gets its card
+-- instead, one without edition pages is in attention already. A status in flight or due for a retry puts it there.
+local STATUS_ON_THE_WAY = { pending = true, sending = true, failed = true }
+
+function Planner:removedFromShelf(item, link, user_book, actions)
+  if user_book or UNDECIDED[item.state] or item.state == "no_pages" or #actions == 0 then
     return false
   end
-  for _, action in ipairs(actions) do
-    if action.type == "status" then
+  for _, action in ipairs(self.store:bookActions(item.book_id)) do
+    if action.type == "status" and action.link_id == link.id and STATUS_ON_THE_WAY[action.state] then
       return false
     end
   end
@@ -89,7 +93,7 @@ function Planner:reconcileBook(book, link, user_book)
   self.store:saveRemote(link.id, user_book)
   local item = self.items[book.id] or self.store:planItem(book.id) or { book_id = book.id, state = "new" }
   item.state = nextState(item, link, user_book, conflict, waiting_pages)
-  if removedFromShelf(link, user_book, actions) then
+  if self:removedFromShelf(item, link, user_book, actions) then
     item.state, item.suggest_reason = "conflict", Planner.REMOVED_REASON
   end
   item.remote = Compare.remoteSummary(user_book)
