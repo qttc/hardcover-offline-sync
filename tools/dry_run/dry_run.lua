@@ -61,6 +61,10 @@ local function loadDevice()
   os.execute(("cp %s/settings/statistics.sqlite3* %s/"):format(q(backup_dir), q(Env.dir)))
   -- A WAL database without its -shm file cannot be opened read-only, as statistics_db.lua does; the copy is ours.
   os.execute(("sqlite3 %s/statistics.sqlite3 'PRAGMA journal_mode=DELETE' >/dev/null"):format(q(Env.dir)))
+  -- An installed plugin's own journal and settings, when the backup has them: the run then starts from what the
+  -- device already sent (and runs its migrations) instead of a first install.
+  os.execute(("cp %s/settings/hardcoveroffline.sqlite3* %s/ 2>/dev/null"):format(q(backup_dir), q(Env.dir)))
+  os.execute(("cp %s/settings/hardcoveroffline_settings.lua %s/ 2>/dev/null"):format(q(backup_dir), q(Env.dir)))
   for path in sh(("find %s -path '*.sdr/metadata.*.lua'"):format(q(backup_dir))):gmatch("[^\n]+") do
     local sidecar = dofile(path)
     local file = sidecar.doc_path or path:gsub("%.sdr/metadata%.(%w+)%.lua$", ".%1")
