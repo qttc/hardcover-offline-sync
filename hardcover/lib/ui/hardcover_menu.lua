@@ -162,7 +162,7 @@ function HardcoverMenu:accountItem()
         text = _("Выйти из Hardcover? Журнал на устройстве сохранится и уйдёт после нового входа."),
         ok_text = _("Выйти"),
         ok_callback = function()
-          Token:forget()
+          Token:signOut()
           menu_instance:updateItems()
         end,
       })

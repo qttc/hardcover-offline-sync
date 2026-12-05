@@ -16,14 +16,14 @@ local USER_AGENT = ("hardcoveroffline.koplugin/%s"):format(table.concat(VERSION,
 -- Transport shared by every request; the token is read on the first request, not when the plugin loads.
 local Client = {}
 
-local function post(body, token)
+local function post(url, content_type, body, token)
   local sink = {}
   socketutil:set_timeout(6, 12)
   local _, code = http.request {
-    url = API_URL,
+    url = url,
     method = "POST",
-    headers = { ["Content-Type"] = "application/json", ["User-Agent"] = USER_AGENT,
-      Authorization = "Bearer " .. token },
+    headers = { ["Content-Type"] = content_type, ["User-Agent"] = USER_AGENT,
+      Authorization = token and "Bearer " .. token },
     source = ltn12.source.string(body),
     sink = socketutil.table_sink(sink),
   }
@@ -47,25 +47,48 @@ function Client:errors(err)
   return nil, { errors = err }
 end
 
--- nil without an error when offline, { completed = ... } when the subprocess failed, { errors } from the server.
-function Client:query(query, variables)
-  local token = Token:get()
-  if not token then
-    return nil, { errors = { { message = HARDCOVER.ERROR.NO_TOKEN } } }
+-- One POST in a subprocess: status code and body, or nil and { completed } when it did not finish.
+-- `blocking` runs it in-process: a tap cannot kill it (needed where losing the response is unrecoverable).
+function Client.send(url, content_type, body, token, blocking)
+  local completed, content
+  if blocking then
+    completed, content = true, post(url, content_type, body, token)
+  else
+    completed, content = Trapper:dismissableRunInSubprocess(function()
+      return post(url, content_type, body, token)
+    end, true, true)
   end
-  if not NetworkManager:isConnected() then
-    return
-  end
-  local body = json.encode({ query = query, variables = variables })
-  local completed, content = Trapper:dismissableRunInSubprocess(function()
-    return post(body, token)
-  end, true, true)
   if not (completed and content) then
     return nil, { completed = completed }
   end
   local code, response = content:match("^([^:]*):(.*)")
   if not code:find("^%d%d%d") then
     return nil, { completed = false }
+  end
+  return tonumber(code), response
+end
+
+-- nil without an error when offline, { completed = ... } when the subprocess failed, { errors } from the server.
+function Client:query(query, variables)
+  if not Token:get() then
+    return nil, { errors = { { message = HARDCOVER.ERROR.NO_TOKEN } } }
+  end
+  if not NetworkManager:isConnected() then
+    return
+  end
+  local token, token_err = Token:fresh()
+  if token_err == "invalid_grant" then
+    -- Reported as an invalid token so the plugin tells the user; forgotten here too in case nobody listens.
+    local result, err = self:errors({ { message = HARDCOVER.ERROR.TOKEN } })
+    Token:forget()
+    return result, err
+  elseif not token then
+    return nil, { completed = false }
+  end
+  local code, response = Client.send(API_URL, "application/json",
+    json.encode({ query = query, variables = variables }), token)
+  if not code then
+    return nil, response
   end
   local data = json.decode(response, json.decode.simple)
   if data.data then

@@ -1,11 +1,13 @@
 local SETTING = require("hardcover/lib/constants/settings")
 
 local KEY = "token"
+local OAUTH = "oauth"
 local LEGACY_CHECKED = "token_legacy_checked"
 local FILE_NAME = "hardcover_token.txt"
 
--- Sign-in without OAuth. Sources in order: the token saved in the plugin settings (settings dir, survives updates),
--- hardcover_token.txt dropped over USB (picked up once and deleted), the legacy hardcover_config.lua (moved once).
+-- OAuth tokens { access, refresh, expires_at } come first. The fallback personal token, in order: saved in the plugin
+-- settings (settings dir, survives updates), hardcover_token.txt dropped over USB (picked up once and deleted),
+-- the legacy hardcover_config.lua (moved once).
 local Token = {}
 
 function Token.clean(raw)
@@ -51,7 +53,12 @@ function Token:pickup()
   end
 end
 
+-- The access token as stored, without a network call: enough to tell whether the user is signed in.
 function Token:get()
+  local oauth = self.settings:readSetting(OAUTH)
+  if oauth then
+    return oauth.access
+  end
   local token = self.settings:readSetting(KEY)
   if token then
     return token
@@ -65,17 +72,62 @@ end
 
 -- Only what is already saved: no file pickup, cheap enough for a menu label.
 function Token:saved()
-  return self.settings:readSetting(KEY)
+  return self.settings:readSetting(OAUTH) or self.settings:readSetting(KEY)
 end
 
 function Token:save(token)
   self.settings:updateSetting(KEY, Token.clean(token))
 end
 
+-- Hardcover rotates the refresh token on every use and revokes the whole chain when an old one comes back,
+-- so access and refresh are written together, in one flush.
+function Token:saveOAuth(tokens)
+  self.settings:updateSetting(OAUTH, tokens)
+end
+
+-- The token for a request, refreshed first when it expires within the hour. nil and "invalid_grant" means the
+-- chain is dead and the user signs in again; nil and anything else, the refresh did not get through.
+function Token:fresh()
+  local oauth = self.settings:readSetting(OAUTH)
+  if not oauth then
+    return self:get()
+  end
+  local OAuth = require("hardcover/lib/oauth")
+  if not OAuth.needsRefresh(oauth) then
+    return oauth.access
+  end
+  -- A second refresh with the same token would revoke the chain: a request made meanwhile waits for the next run.
+  if self.refreshing then
+    return nil, "busy"
+  end
+  self.refreshing = true
+  local tokens, err = OAuth.refresh(oauth.refresh)
+  self.refreshing = nil
+  if tokens then
+    self:saveOAuth(tokens)
+    return tokens.access
+  end
+  if err ~= "invalid_grant" and OAuth.now() < oauth.expires_at then
+    return oauth.access
+  end
+  return nil, err
+end
+
 -- The local journal stays: only the account goes.
 function Token:forget()
-  for _, key in ipairs({ KEY, SETTING.USER_ID, SETTING.USERNAME }) do
+  for _, key in ipairs({ OAUTH, KEY, SETTING.USER_ID, SETTING.USERNAME }) do
     self.settings:updateSetting(key, nil)
+  end
+end
+
+-- Revoking is best effort: offline the refresh token is only forgotten and dies on its own in 6 months.
+function Token:signOut()
+  local oauth = self.settings:readSetting(OAUTH)
+  self:forget()
+  if oauth and require("ui/network/manager"):isConnected() then
+    require("ui/trapper"):wrap(function()
+      require("hardcover/lib/oauth").revoke(oauth.refresh)
+    end)
   end
 end
 
