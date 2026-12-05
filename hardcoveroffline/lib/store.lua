@@ -92,7 +92,7 @@ end
 
 function Store:open()
   if not conn then
-    conn = SQ3.open(DataStorage:getSettingsDir() .. "/hardcover_sync.sqlite3")
+    conn = SQ3.open(DataStorage:getSettingsDir() .. "/hardcoveroffline.sqlite3")
     migrate()
   end
   return conn
@@ -233,64 +233,13 @@ function Store:setDerivedDay(link_id, date)
   run("UPDATE link SET derived_day = ? WHERE id = ?", date, link_id)
 end
 
--- A changed payload of an already sent or skipped action (a day read further) goes back to the queue.
-function Store:upsertAction(action)
-  run([[
-    INSERT INTO action(book_id, link_id, read_no, type, key, payload, occurred_at, source)
-    VALUES(?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(link_id, key) DO UPDATE SET payload = excluded.payload, occurred_at = excluded.occurred_at,
-      state = CASE WHEN state IN ('sent', 'skipped', 'failed') THEN 'pending' ELSE state END
-    WHERE payload IS NOT excluded.payload AND state NOT IN ('sending', 'superseded')
-  ]], action.book_id, action.link_id, action.read_no or 1, action.type, action.key, encode(action.payload),
-    action.occurred_at, action.source)
-end
-
-function Store:pendingActions(book_id)
-  return queryRows([[
-    SELECT action.* FROM action JOIN link ON link.id = action.link_id
-    WHERE action.book_id = ? AND action.state = 'pending' AND link.active = 1 AND link.confirmed = 1
-    ORDER BY action.occurred_at, action.id
-  ]], book_id)
-end
-
-function Store:markSending(action_id, run_id)
-  run("UPDATE action SET state = 'sending', attempts = attempts + 1, run_id = ? WHERE id = ?", run_id, action_id)
-end
-
-function Store:markSent(action_id, remote_id, sent_payload)
-  run([[
-    UPDATE action SET state = 'sent', remote_id = ?, sent_payload = ?, sent_at = ?, last_error = NULL
-    WHERE id = ?
-  ]], remote_id, encode(sent_payload), os.time(), action_id)
-end
-
-function Store:markFailed(action_id, err)
-  run("UPDATE action SET state = 'failed', last_error = ? WHERE id = ?", tostring(err), action_id)
-end
-
--- A failed action goes back to the queue at the start of a run until it has used up its attempts.
-function Store:retryFailed()
-  run("UPDATE action SET state = 'pending' WHERE state = 'failed' AND attempts < ?", self.MAX_ATTEMPTS)
-end
-
-function Store:setActionState(action_id, state)
-  run("UPDATE action SET state = ? WHERE id = ?", state, action_id)
-end
-
-function Store:actionsInState(state)
-  return queryRows("SELECT * FROM action WHERE state = ?", state)
-end
-
--- The book's history: every action of every link, newest first.
-function Store:bookActions(book_id)
-  return queryRows("SELECT * FROM action WHERE book_id = ? ORDER BY occurred_at DESC, id DESC", book_id)
-end
-
--- Plan items, the queue and runs: what the screens read. Same connection and helpers, split for size.
+-- Actions, plan items, the queue and runs: same connection and helpers, split for size.
 Store.queryRow, Store.queryRows, Store.run, Store.prepared, Store.encode, Store.bool, Store.JSON_FIELDS =
   queryRow, queryRows, run, prepared, encode, bool, JSON_FIELDS
-for name, fn in pairs(require("hardcoveroffline/lib/store/plan")) do
-  Store[name] = fn
+for _, part in ipairs({ "actions", "plan" }) do
+  for name, fn in pairs(require("hardcoveroffline/lib/store/" .. part)) do
+    Store[name] = fn
+  end
 end
 
 return Store

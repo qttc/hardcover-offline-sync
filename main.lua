@@ -30,7 +30,7 @@ local HardcoverApp = WidgetContainer:extend {
   is_doc_only = false,
 }
 
-local HIGHLIGHT_MENU_NAME = "13_0_make_hardcover_highlight_item"
+local HIGHLIGHT_MENU_NAME = "13_0_make_hardcoveroffline_highlight_item"
 
 function HardcoverApp:init()
   self.settings = HardcoverSettings:new(
@@ -47,15 +47,15 @@ function HardcoverApp:init()
   self.hardcover = Hardcover:new { settings = self.settings, ui = self.ui }
   self.menu = HardcoverMenu:new { plugin = self, hardcover = self.hardcover, settings = self.settings, ui = self.ui }
 
-  Dispatcher:registerAction("hardcover_link", {
+  Dispatcher:registerAction("hardcoveroffline_link", {
     category = "none",
-    event = "HardcoverLink",
+    event = "HardcoverOfflineLink",
     title = _("Hardcover: Link book"),
     general = true,
   })
-  Dispatcher:registerAction("hardcover_sync", {
+  Dispatcher:registerAction("hardcoveroffline_sync", {
     category = "none",
-    event = "HardcoverSync",
+    event = "HardcoverOfflineSync",
     title = _("Hardcover: Sync"),
     general = true,
   })
@@ -85,7 +85,7 @@ function HardcoverApp:onApiError(err)
 end
 
 function HardcoverApp:addToMainMenu(menu_items)
-  menu_items.hardcover = self.menu:mainMenu()
+  menu_items.hardcoveroffline = self.menu:mainMenu()
 end
 
 function HardcoverApp:syncServices()
@@ -172,11 +172,11 @@ function HardcoverApp:openBookCard()
   end)
 end
 
-function HardcoverApp:onHardcoverSync()
+function HardcoverApp:onHardcoverOfflineSync()
   self:startSync()
 end
 
-function HardcoverApp:onHardcoverLink()
+function HardcoverApp:onHardcoverOfflineLink()
   self:openBookCard()
 end
 

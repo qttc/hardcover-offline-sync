@@ -9,10 +9,16 @@ local REVIEW = { new = true, matched = true, needs_confirm = true }
 -- KOReader's summary.status → Hardcover status.
 local SIDECAR_STATUS = { reading = STATUS.READING, complete = STATUS.FINISHED, abandoned = STATUS.DNF }
 
+-- A plan older than this is built again before sending: the user may have changed the shelf on the website.
+local FRESH_SECONDS = 600
+
 local Planner = {
-  DUPLICATE_REASON = "duplicate", -- a Suggest.reasonText key
-  -- Set by a build that read the shelf, taken by the engine's next run: a run never works from a stale shelf.
-  shelf_fresh = false,
+  DUPLICATE_REASON = "duplicate", -- Suggest.reasonText keys
+  REMOVED_REASON = "removed_from_shelf",
+  -- decisions counts planner:decide calls; fresh is what the last build that read the shelf saw of it. A run takes
+  -- the build only if no decision came after it: a decision queues actions the build did not compare with the shelf.
+  decisions = 0,
+  fresh = nil,
 }
 Planner.__index = Planner
 
@@ -32,6 +38,11 @@ local function nextState(item, link, user_book, conflict, waiting_pages)
   return waiting_pages and "no_pages" or item.state
 end
 
+function Planner.shelfFresh(now)
+  local fresh = Planner.fresh
+  return fresh ~= nil and fresh.decisions == Planner.decisions and (now or os.time()) - fresh.at <= FRESH_SECONDS
+end
+
 function Planner:suggestFor(book, days)
   local item = self.store:planItem(book.id) or { book_id = book.id, state = "new" }
   if not UNDECIDED[item.state] then
@@ -48,9 +59,24 @@ function Planner:suggestFor(book, days)
   return item
 end
 
+-- A book removed on the website after the plugin put it there: what is left (days, rating) would wait for a shelf
+-- entry forever, and putting the book back is the user's call, so it goes to attention until decided again.
+local function removedFromShelf(link, user_book, actions)
+  if user_book or link.status_sent ~= 1 or #actions == 0 then
+    return false
+  end
+  for _, action in ipairs(actions) do
+    if action.type == "status" then
+      return false
+    end
+  end
+  return true
+end
+
 function Planner:reconcileBook(book, link, user_book)
   local conflict, waiting_pages = false, false
-  for _, action in ipairs(self.store:pendingActions(book.id)) do
+  local actions = self.store:pendingActions(book.id)
+  for _, action in ipairs(actions) do
     local covered = action.type == "read" and Compare.readCovered(action, user_book)
       or action.type ~= "read" and Compare.onServer(action, user_book, link.edition_pages)
     if covered then
@@ -63,6 +89,9 @@ function Planner:reconcileBook(book, link, user_book)
   self.store:saveRemote(link.id, user_book)
   local item = self.items[book.id] or self.store:planItem(book.id) or { book_id = book.id, state = "new" }
   item.state = nextState(item, link, user_book, conflict, waiting_pages)
+  if removedFromShelf(link, user_book, actions) then
+    item.state, item.suggest_reason = "conflict", Planner.REMOVED_REASON
+  end
   item.remote = Compare.remoteSummary(user_book)
   self.store:savePlanItem(item)
   self.items[book.id] = item
@@ -140,7 +169,7 @@ end
 
 -- The plan summary, or nil and the error of the shelf request: a plan without the shelf must not be sent.
 function Planner:build()
-  Planner.shelf_fresh = false
+  Planner.fresh = nil
   local books = self:collect()
   local summary = { books = #books, review = 0 }
   if #self.links > 0 then
@@ -163,7 +192,7 @@ function Planner:build()
   end
   summary.actions = self.store:pendingCount()
   summary.attention = #self.store:attention()
-  Planner.shelf_fresh = true
+  Planner.fresh = { decisions = Planner.decisions, at = os.time() }
   return summary
 end
 
@@ -209,9 +238,12 @@ function Planner:skipDays(book_id)
 end
 
 -- true, or nil and "sent" when the decision would relink a book something was already sent for.
+-- On a conflict card the user overrides the shelf they saw; an empty one ({}) is a book removed on the website,
+-- and the changed payload puts its already sent status back in the queue.
 function Planner:decide(book_id, decision)
+  Planner.decisions = Planner.decisions + 1
   local item = self.store:planItem(book_id) or { book_id = book_id }
-  local over = item.state == "conflict" and item.remote or nil
+  local over = item.state == "conflict" and (item.remote or {}) or nil
   local link, err
   self.store:transaction(function()
     link, err = self:applyLink(book_id, decision.link)

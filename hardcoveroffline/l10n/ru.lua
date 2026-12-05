@@ -74,7 +74,7 @@ return {
   ["ON HARDCOVER"] = "НА HARDCOVER",
   ["STATUS"] = "СТАТУС",
   ["read %1% · days %2 · time %3 h %4 min"] = "прочитано %1% · дней %2 · время %3 ч %4 мин",
-  ["opened %1 · PocketBook"] = "открыта %1 · PocketBook",
+  ["Linked"] = "Привязана",
   ["Check the link: this Hardcover book is also linked to another book on the reader."] =
     "Проверь привязку: эта книга Hardcover привязана и к другой книге на читалке.",
   ["by ISBN"] = "по ISBN",
@@ -207,4 +207,6 @@ return {
   ["%1 page"] = { one = "%1 стр.", few = "%1 стр.", many = "%1 стр." },
   ["The plan is out of date, nothing was sent: open the sync again"] =
     "План устарел, ничего не отправлено: откройте синхронизацию заново",
+  ["Removed from your Hardcover shelf: choose a status to put it back"] =
+    "Убрана с полки на Hardcover: выберите статус, чтобы вернуть",
 }

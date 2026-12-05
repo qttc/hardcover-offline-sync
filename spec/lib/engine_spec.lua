@@ -142,7 +142,7 @@ end
 before_each(function()
   connected = true
   scheduled = {}
-  Planner.shelf_fresh = true -- as after a build that read the shelf
+  Planner.fresh = { decisions = Planner.decisions, at = os.time() } -- as after a build that read the shelf
 end)
 
 describe("Engine:run", function()
@@ -313,6 +313,28 @@ describe("Engine:run without a fresh plan", function()
     assert.are.equal(calls, #api.calls)
     assert.is_true(result.interrupted)
     assert.are.equal(1, #result.errors)
+  end)
+
+  it("sends nothing when a decision came after the build", function()
+    local store, api = fakeStore(), fakeApi()
+    newBook(store)
+    Planner.decisions = Planner.decisions + 1 -- planner:decide after the build
+
+    local result = run(store, api)
+
+    assert.are.equal(0, #api.calls)
+    assert.is_true(result.interrupted)
+  end)
+
+  it("sends nothing when the build is older than ten minutes", function()
+    local store, api = fakeStore(), fakeApi()
+    newBook(store)
+    Planner.fresh.at = os.time() - 601
+
+    local result = run(store, api)
+
+    assert.are.equal(0, #api.calls)
+    assert.is_true(result.interrupted)
   end)
 end)
 

@@ -75,12 +75,12 @@ end
 
 local function snapshot(name)
   Store:close()
-  os.execute(("cp %s/hardcover_sync.sqlite3 %s/%s"):format(q(Env.dir), q(Env.dir), name))
+  os.execute(("cp %s/hardcoveroffline.sqlite3 %s/%s"):format(q(Env.dir), q(Env.dir), name))
 end
 
 local function restore(name)
   Store:close()
-  os.execute(("cp %s/%s %s/hardcover_sync.sqlite3"):format(q(Env.dir), name, q(Env.dir)))
+  os.execute(("cp %s/%s %s/hardcoveroffline.sqlite3"):format(q(Env.dir), name, q(Env.dir)))
 end
 
 local function services(api, user_id)

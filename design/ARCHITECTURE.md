@@ -39,7 +39,7 @@ statistics.sqlite3 + sidecar              копия explorer-3.db
         │ sources/koreader.lua                    │ sources/pocketbook.lua
         └──────────────┬──────────────────────────┘
                        ▼
-            store (hardcover_sync.sqlite3)
+            store (hardcoveroffline.sqlite3)
             book · link · action · plan_item
                │                    │
         wizard / attention     sync engine
@@ -64,7 +64,7 @@ statistics.sqlite3 + sidecar              копия explorer-3.db
 
 ## 3. Локальная модель данных
 
-**Хранилище – SQLite** (`lua-ljsqlite3` из поставки KOReader), файл `settings/hardcover_sync.sqlite3`. LuaSettings переписывает файл целиком при каждом сохранении и не даёт ни транзакций, ни уникальных ключей, а идемпотентность держится на них. Настройки плагина (токен, флаги) остаются в `hardcoversync_settings.lua`.
+**Хранилище – SQLite** (`lua-ljsqlite3` из поставки KOReader), файл `settings/hardcoveroffline.sqlite3`. LuaSettings переписывает файл целиком при каждом сохранении и не даёт ни транзакций, ни уникальных ключей, а идемпотентность держится на них. Настройки плагина (токен, флаги) остаются в `hardcoversync_settings.lua`.
 
 | Таблица | Поля | Смысл |
 |---|---|---|

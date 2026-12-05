@@ -30,7 +30,7 @@ function SyncProgress.showError(err)
     text = T(_("Could not read your shelf on Hardcover, nothing was sent: %1"), detail or _("No connection")) })
 end
 
--- opts.planned: the wizard built the plan already. opts.agreed: the user said yes before the plan, no second ask.
+-- opts.planned: the wizard built the plan and found nothing to decide (no new books). opts.agreed: the user said yes before the plan, no second ask.
 -- Building reads the shelf on Hardcover, so it runs inside Trapper.
 function SyncProgress:confirmAndRun(opts)
   opts = opts or {}

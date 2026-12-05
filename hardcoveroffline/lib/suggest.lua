@@ -27,6 +27,7 @@ local REASONS = {
   stale = function(p) return T(_("Read %1, not opened for %2"), percent(p.pct), days(p.idle)) end,
   barely = function() return T(_("Read less than %1"), percent(STARTED_PCT)) end,
   duplicate = function() return _("Two books are linked to the same Hardcover book") end,
+  removed_from_shelf = function() return _("Removed from your Hardcover shelf: choose a status to put it back") end,
 }
 
 -- The translated reason of a plan item (suggest_reason + suggest_params), "" when it has none.

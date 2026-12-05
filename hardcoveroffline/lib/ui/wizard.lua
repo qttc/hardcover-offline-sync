@@ -60,7 +60,8 @@ function Wizard:load(on_nothing_new)
   end
   local new_ids = {}
   for _i, book in ipairs(reviewBooks(self.store)) do
-    if book.state == "new" then
+    -- A linked book keeps its link: the card shows it, the matcher is not asked again.
+    if book.state == "new" and not self.store:activeLink(book.id) then
       table.insert(new_ids, book.id)
     end
   end
@@ -214,9 +215,9 @@ end
 function Wizard:send()
   self.store:meta(CURSOR, "")
   self:close()
-  -- The plan was built when the wizard opened; the decisions since then are local.
+  -- The opening plan fed the cards; the send rebuilds it so the engine works from the decisions just made.
   SyncProgress:new { store = self.store, planner = self.planner, engine = self.engine,
-    matcher = self.matcher }:confirmAndRun { planned = true }
+    matcher = self.matcher }:confirmAndRun()
 end
 
 return Wizard

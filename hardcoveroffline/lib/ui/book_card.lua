@@ -112,8 +112,6 @@ function BookCard:bookBlock(width)
       margin_h = 0, margin_v = 0 })
     table.insert(info, paragraph(T(_("read %1% · days %2 · time %3 h %4 min"),
       math.floor(stats.pct * 100 + 0.5), stats.days, math.floor(minutes / 60), minutes % 60), info_w))
-  else
-    table.insert(info, paragraph(T(_("opened %1 · PocketBook"), _.date(book.last_open)), info_w))
   end
   return HorizontalGroup:new { align = "top", cover, HorizontalSpan:new { width = Size.padding.large }, info }
 end
@@ -176,9 +174,8 @@ end
 function BookCard:fieldStates()
   local draft = self.draft
   local finished, rateable = draft.status == STATUS.FINISHED, CardDraft.rateable(draft.status)
-  local approx = self.book.source == "pb" and draft.started_at and "≈" or ""
   return {
-    start = { T(_("Start %1"), approx .. _.date(draft.started_at)), true },
+    start = { T(_("Start %1"), _.date(draft.started_at)), true },
     finish = { T(_("Finish %1"), finished and _.date(draft.finished_at) or "–"), finished },
     rating = { T(_("Rating %1"), rateable and _.number(draft.rating) or "–"), rateable },
   }

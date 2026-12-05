@@ -146,6 +146,37 @@ describe("CardDraft", function()
       assert.are.equal("704 pages", CardDraft.candidateItem(ISBN_MATCH, 2).mandatory)
       assert.are.equal("best match", CardDraft.candidateItem(TITLE_MATCH, 1).mandatory)
     end)
+
+    it("lists the active link first as Linked, with no best match", function()
+      local draft = load({ book_id = 1, candidates = { TITLE_MATCH, ISBN_MATCH } },
+        { hc_book_id = 8, hc_edition_id = 80, method = "legacy", confirmed = 1 })
+
+      local list = CardDraft.pickerCandidates(draft)
+
+      assert.are.equal(2, #list)
+      assert.are.equal(8, list[1].hc_book_id)
+      assert.are.equal("Linked · 704 pages", CardDraft.candidateItem(list[1], 1, true).mandatory)
+      assert.is_nil(CardDraft.candidateItem(list[2], 2, true).mandatory)
+      assert.are.equal(7, list[2].hc_book_id)
+    end)
+
+    it("restores the link when the Linked row is picked back", function()
+      local draft = load({ book_id = 1, candidates = { TITLE_MATCH, ISBN_MATCH } },
+        { hc_book_id = 8, hc_edition_id = 80, method = "legacy", confirmed = 1 })
+      CardDraft.setMatch(draft, TITLE_MATCH, "manual")
+
+      CardDraft.setMatch(draft, CardDraft.pickerCandidates(draft)[1], "manual")
+
+      assert.are.equal(8, draft.link.hc_book_id)
+      assert.are.equal(80, draft.link.hc_edition_id)
+      assert.are.equal("legacy", draft.link.method)
+    end)
+
+    it("keeps the candidate list as is for an unlinked book", function()
+      local draft = load({ book_id = 1, candidates = { TITLE_MATCH, ISBN_MATCH } })
+
+      assert.are.equal(TITLE_MATCH, CardDraft.pickerCandidates(draft)[1])
+    end)
   end)
 
   it("saves the draft into the plan item with daily as a boolean", function()

@@ -82,21 +82,18 @@ function Matcher:isbnCandidates(books)
   return by_isbn
 end
 
--- Two local books on one Hardcover book are how wrong old auto-links surface (ARCHITECTURE §7). A book already
--- linked counts too: its plan item is not among items, so a placeholder with its book_id stands for it.
+-- Two local books on one Hardcover book are how wrong old auto-links surface (ARCHITECTURE §7): a candidate is
+-- checked against the active links only. A guess for another unlinked book is not a link and proves nothing.
 function Matcher:markDuplicates(items)
-  local seen = {}
+  local linked = {}
   for _, link in ipairs(self.store:activeHcBookIds()) do
-    seen[link.hc_book_id] = { book_id = link.book_id }
+    linked[link.hc_book_id] = link.book_id
   end
   for _, item in ipairs(items) do
-    local first = item.candidates and item.candidates[1]
-    local other = first and seen[first.hc_book_id]
-    if other and other.book_id ~= item.book_id then
-      other.state, item.state = "needs_confirm", "needs_confirm"
-    end
-    if first then
-      seen[first.hc_book_id] = item
+    local first = item.candidates[1]
+    local other = first and linked[first.hc_book_id]
+    if other and other ~= item.book_id then
+      item.state = "needs_confirm"
     end
   end
 end
@@ -110,7 +107,8 @@ function Matcher:autoAccept(items)
   local accepted = 0
   for _, item in ipairs(items) do
     local candidate = item.candidates[1]
-    if item.state == "matched" and candidate.method == "isbn" and item.suggest_status == HARDCOVER.STATUS.FINISHED then
+    if item.state == "matched" and candidate.method == "isbn" and item.suggest_status == HARDCOVER.STATUS.FINISHED
+      and not self.store:activeLink(item.book_id) then
       planner:decide(item.book_id, { status = item.suggest_status, started_at = item.started_at,
         finished_at = item.finished_at, link = { hc_book_id = candidate.hc_book_id,
         hc_edition_id = candidate.hc_edition_id, edition_pages = candidate.edition_pages, method = "isbn",
@@ -121,10 +119,13 @@ function Matcher:autoAccept(items)
   return accepted
 end
 
+-- A book with an active link (legacy or confirmed) keeps it and its plan state: its card checks the link.
 function Matcher:matchAll(book_ids)
   local books = {}
   for _, book_id in ipairs(book_ids) do
-    table.insert(books, self.store:book(book_id))
+    if not self.store:activeLink(book_id) then
+      table.insert(books, self.store:book(book_id))
+    end
   end
   local by_isbn = self:isbnCandidates(books)
   local items = {}

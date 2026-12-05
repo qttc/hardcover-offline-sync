@@ -1,5 +1,7 @@
 -- The plugin's flows as main.lua and the ui/ screens drive them, without widgets:
--- wizard = planner:build → matcher:matchAll(new) → a card decision per book; sync = planner:build → engine:run.
+-- wizard = planner:build → matcher:matchAll(new) → a card decision per book (wizard.lua);
+-- sync = planner:build → confirm → engine:run (sync_progress.lua confirmAndRun). The wizard's "Send" is
+-- App.wizard followed by App.sync: decisions are queued after the wizard's build, so the plan is built again.
 local Env = require("spec/e2e/support/env")
 local Gen = require("spec/e2e/support/stats_gen")
 
@@ -65,7 +67,8 @@ function App.wizard(api, decide)
   return summary, services
 end
 
--- Confirm screen + sending, as sync_progress does. Returns the engine result (nil when the run was killed).
+-- Build, confirm screen, sending, as sync_progress does. Returns the engine result (nil when the run was killed);
+-- with nothing to send the confirm step shows a message and the engine does not run: { nothing = true }.
 function App.sync(api)
   local services = App.services(api)
   local ok, plan = pcall(services.planner.build, services.planner)
@@ -75,10 +78,18 @@ function App.sync(api)
     end
     error(plan, 0)
   end
+  if Store:pendingCount() == 0 then
+    return { nothing = true, sent = 0, skipped = 0, failed = 0, errors = {} }, plan, services
+  end
+  return App.run(services), plan, services
+end
+
+-- The engine run alone, on whatever plan the planner built last.
+function App.run(services)
   local result
   services.engine:run(function() end, function(r) result = r end)
   Env.drain()
-  return result, plan, services
+  return result
 end
 
 -- The old plugin's hardcoversync_settings.lua: books[path] = { book_id, edition_id, pages, title }.
@@ -103,7 +114,7 @@ end
 -- Rows of the plugin database for checks the store has no function for (read-only, test side).
 function App.query(sql)
   local SQ3 = require("lua-ljsqlite3/init")
-  local db = SQ3.open(Env.dir .. "/hardcover_sync.sqlite3", "ro")
+  local db = SQ3.open(Env.dir .. "/hardcoveroffline.sqlite3", "ro")
   local rows = Store.collectRows(db:prepare(sql))
   db:close()
   return rows

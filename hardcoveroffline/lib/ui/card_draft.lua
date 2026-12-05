@@ -20,11 +20,14 @@ function CardDraft.formatPages(pages)
 end
 
 -- Rows of the book and edition pickers on the card; candidates come ranked, so the first is the best match.
-function CardDraft.candidateItem(candidate, index)
+-- A linked book lists its link first instead, and no candidate is called the best match then.
+function CardDraft.candidateItem(candidate, index, has_link)
   local pages = candidate.edition_pages and CardDraft.formatPages(candidate.edition_pages)
-  return { text = candidate.title .. (candidate.release_year and " (" .. candidate.release_year .. ")" or "")
+  local label = candidate.is_linked and _("Linked") or (index == 1 and not has_link and _("best match"))
+  return { text = (candidate.title or "Hardcover #" .. candidate.hc_book_id)
+    .. (candidate.release_year and " (" .. candidate.release_year .. ")" or "")
     .. (candidate.authors and candidate.authors ~= "" and " – " .. candidate.authors or ""),
-    mandatory = index == 1 and _("best match") .. (pages and " · " .. pages or "") or pages }
+    mandatory = label and label .. (pages and " · " .. pages or "") or pages }
 end
 
 function CardDraft.editionItem(edition)
@@ -98,11 +101,38 @@ local function currentMatch(store, book_id, item)
   return match
 end
 
+local function copy(t)
+  local result = {}
+  for k, v in pairs(t) do
+    result[k] = v
+  end
+  return result
+end
+
+-- draft.linked keeps the active link as loaded, so the picker can offer it back after another pick.
 function CardDraft.load(store, book)
   local item = store:planItem(book.id) or { book_id = book.id }
+  local link = currentMatch(store, book.id, item)
   return { item = item, status = item.status or item.suggest_status, started_at = item.started_at,
-    finished_at = item.finished_at, rating = item.rating, link = currentMatch(store, book.id, item),
+    finished_at = item.finished_at, rating = item.rating, link = link,
+    linked = store:activeLink(book.id) and link and copy(link) or nil,
     daily = (item.daily == nil and book.md5 ~= nil) or item.daily == 1, add_dates = true }
+end
+
+-- The «Another book» list: the active link first, then the other candidates.
+function CardDraft.pickerCandidates(draft)
+  local candidates, linked = draft.item.candidates or {}, draft.linked
+  if not linked then
+    return candidates
+  end
+  local list = { { hc_book_id = linked.hc_book_id, title = linked.title, release_year = linked.year,
+    edition_pages = linked.edition_pages, is_linked = true } }
+  for _i, candidate in ipairs(candidates) do
+    if candidate.hc_book_id ~= linked.hc_book_id then
+      table.insert(list, candidate)
+    end
+  end
+  return list
 end
 
 function CardDraft.save(store, draft)
@@ -118,7 +148,7 @@ function CardDraft.canProceed(draft)
 end
 
 function CardDraft.setMatch(draft, candidate, method)
-  draft.link = matchOf(candidate, method)
+  draft.link = candidate.is_linked and draft.linked and copy(draft.linked) or matchOf(candidate, method)
 end
 
 -- SpinWidget limits the value already; this keeps a stored value on the 0.5 grid. Zero means no rating.

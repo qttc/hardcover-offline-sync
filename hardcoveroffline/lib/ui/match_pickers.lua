@@ -26,8 +26,12 @@ function MatchPickers.pickBook(card)
     CardDraft.setMatch(card.draft, candidate, "manual")
     card:rebuild()
   end
+  local has_link = card.draft.linked ~= nil
+  local function toItem(candidate, index)
+    return CardDraft.candidateItem(candidate, index, has_link)
+  end
   UIManager:show(Page.list { title = _("Pick a book"), subtitle = card.book.title, query = card.book.title,
-    items = toItems(card.draft.item.candidates, CardDraft.candidateItem, pick),
+    items = toItems(CardDraft.pickerCandidates(card.draft), toItem, pick),
     on_search = function(query)
       return toItems(card.matcher:search(card.book.id, query), CardDraft.candidateItem, pick)
     end })

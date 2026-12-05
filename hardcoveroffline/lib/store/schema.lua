@@ -61,4 +61,8 @@ return {
     ALTER TABLE book ADD COLUMN sidecar_status TEXT;
     CREATE INDEX link_active_book ON link(active, hc_book_id);
   ]],
+  -- action.next_payload: a payload recorded while the action was in flight, queued once the send settles.
+  [[
+    ALTER TABLE action ADD COLUMN next_payload TEXT;
+  ]],
 }

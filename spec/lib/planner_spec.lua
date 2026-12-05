@@ -98,8 +98,33 @@ describe("Planner:build", function()
 
     assert.is_nil(summary)
     assert.are.same({ completed = false }, err)
-    assert.is_false(Planner.shelf_fresh)
+    assert.is_false(Planner.shelfFresh())
     assert.are.equal("pending", store.actions[1].state)
+  end)
+
+  it("a decision after the build makes the plan stale", function()
+    local _, _, planner = setup({})
+    planner:build()
+    assert.is_true(Planner.shelfFresh())
+
+    planner:decide(1, { status = 2 })
+
+    assert.is_false(Planner.shelfFresh())
+    planner:build()
+    assert.is_true(Planner.shelfFresh())
+    assert.is_false(Planner.shelfFresh(os.time() + 601))
+  end)
+
+  it("sends a book removed on the website to attention instead of waiting for a shelf entry", function()
+    local store, _, planner = setup({})
+    store.links[1].status_sent = 1
+    store.items[1] = { book_id = 1, state = "decided", status = 2 }
+    store:upsertAction(action(1, "day", "day:1:2026-11-01", { pct = 0.1 }))
+
+    planner:build()
+
+    assert.are.equal("conflict", store.items[1].state)
+    assert.are.equal(Planner.REMOVED_REASON, store.items[1].suggest_reason)
   end)
 
   it("never marks a legacy link in sync before its card", function()

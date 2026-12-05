@@ -158,21 +158,22 @@ function Engine:sendAll()
   end
 end
 
--- Runs only right after a build that read the shelf: conflicts, skips and recovery all compare with it.
+-- Runs only on a build that read the shelf after the last decision and not long ago: conflicts, skips and
+-- recovery all compare with it. Recovery runs first in every run, so a stuck send is settled even with nothing new.
 function Engine:run(on_progress, on_done)
   self.on_progress, self.on_done = on_progress, on_done
   self.interrupted = false
   self.network_failures, self.done = 0, 0
   self.account = nil
   self.result = { sent = 0, skipped = 0, failed = 0, errors = {} }
-  if not Planner.shelf_fresh then
+  if not Planner.shelfFresh() then
     self.result.interrupted = true
     local message = _("The plan is out of date, nothing was sent: open the sync again")
     table.insert(self.result.errors, { title = "", message = message })
     on_done(self.result)
     return
   end
-  Planner.shelf_fresh = false
+  Planner.fresh = nil
   Trapper:wrap(function()
     local ok, err = pcall(self.sendAll, self)
     if not ok then

@@ -27,8 +27,10 @@ function Plan:pendingBooks()
   return self.queryRows("SELECT DISTINCT book.id, book.title " .. sendable(self.MAX_ATTEMPTS) .. " ORDER BY book.title")
 end
 
+-- An action stuck in 'sending' counts too: only a run settles it (Recovery), so the run must not be skipped.
 function Plan:pendingCount()
-  return self.queryRow("SELECT count(*) AS count " .. sendable(self.MAX_ATTEMPTS)).count
+  return self.queryRow("SELECT (SELECT count(*) " .. sendable(self.MAX_ATTEMPTS)
+    .. ") + (SELECT count(*) FROM action WHERE state = 'sending') AS count").count
 end
 
 function Plan:hasSuccessfulRun()

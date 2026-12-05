@@ -8,7 +8,7 @@ local Trapper = require("ui/trapper")
 
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
 local Token = require("hardcoveroffline/lib/token")
-local VERSION = require("hardcover_version")
+local VERSION = require("hardcoveroffline/lib/version")
 
 local API_URL = "https://api.hardcover.app/v1/graphql"
 local USER_AGENT = ("hardcoveroffline.koplugin/%s"):format(table.concat(VERSION, "."))
