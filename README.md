@@ -15,7 +15,7 @@ Built for e-readers that stay offline most of the time, such as PocketBook, wher
 - **Needs attention page.** Unlinked books, unconfirmed matches, editions without a page count and sync errors, with relink and resend.
 - **One-time import from the PocketBook library.** Books finished in the stock PocketBook reader before you moved to KOReader.
 
-The interactive mockup of the wizard is in [design/wizard-mockup.html](design/wizard-mockup.html).
+The interactive mockup of the wizard is in [design/wizard-mockup.html](design/wizard-mockup.html), the architecture (in Russian) in [design/ARCHITECTURE.md](design/ARCHITECTURE.md).
 
 ## Credits
 
