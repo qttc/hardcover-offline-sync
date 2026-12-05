@@ -84,6 +84,19 @@ fragment UserBookParts on user_books {
   }
 }]]
 
+local function mutate(self, query, variables, field)
+  local result, err = self:query(query, variables)
+  if not result then
+    return nil, err
+  end
+  -- mutations report validation failures in their own `error` field, not in GraphQL errors
+  local response = result[field]
+  if response and response.error then
+    return nil, { errors = { { message = response.error } } }
+  end
+  return response
+end
+
 function HardcoverApi:me()
   local result = self:query([[{
     me {
@@ -647,7 +660,7 @@ function HardcoverApi:updateRating(user_book_id, rating)
   end
 end
 
-function HardcoverApi:removeRead(user_book_id)
+function HardcoverApi:deleteUserBook(user_book_id)
   local query = [[
     mutation($id: Int!) {
       delete_user_book(id: $id) {
@@ -676,6 +689,144 @@ function HardcoverApi:createJournalEntry(object)
   if result then
     return result.insert_reading_journal.reading_journal
   end
+end
+
+function HardcoverApi:findUserBooks(book_ids, user_id)
+  local query = [[
+    query ($ids: [Int!], $userId: Int!) {
+      user_books(where: { book_id: { _in: $ids }, user_id: { _eq: $userId }}) {
+        ...UserBookParts
+      }
+    }
+  ]] .. user_book_fragment
+
+  -- unlike findUserBook, a failed request is nil + err; {} means none of the books is on the shelf
+  local results, err = self:query(query, { ids = book_ids, userId = user_id })
+  if not results or not results.user_books then
+    return nil, err
+  end
+  return results.user_books
+end
+
+function HardcoverApi:findEditionsByIsbn(isbns)
+  local query = [[
+    query ($isbns: [String!]) {
+      editions(where: { _or: [{ isbn_13: { _in: $isbns }}, { isbn_10: { _in: $isbns }}]}) {
+        id
+        isbn_13
+        isbn_10
+        pages
+        edition_format
+        reading_format_id
+        language {
+          code2
+        }
+        book {
+          id
+          title
+          slug
+          contributions: cached_contributors
+        }
+      }
+    }
+  ]]
+
+  local results, err = self:query(query, { isbns = _t.map(isbns, tostring) })
+  if not results or not results.editions then
+    return nil, err
+  end
+  return results.editions
+end
+
+function HardcoverApi:insertUserBook(object)
+  local query = [[
+    mutation ($object: UserBookCreateInput!) {
+      insert_user_book(object: $object) {
+        error
+        user_book {
+          ...UserBookParts
+        }
+      }
+    }
+  ]] .. user_book_fragment
+
+  local result, err = mutate(self, query, { object = object }, "insert_user_book")
+  if not result then
+    return nil, err
+  end
+  return result.user_book
+end
+
+function HardcoverApi:insertRead(user_book_id, dates)
+  local query = [[
+    mutation ($id: Int!, $dates: DatesReadInput!) {
+      insert_user_book_read(user_book_id: $id, user_book_read: $dates) {
+        error
+        id
+      }
+    }
+  ]]
+
+  local result, err = mutate(self, query, { id = user_book_id, dates = dates }, "insert_user_book_read")
+  if not result then
+    return nil, err
+  end
+  return result.id
+end
+
+function HardcoverApi:updateRead(read_id, dates)
+  local query = [[
+    mutation ($id: Int!, $dates: DatesReadInput!) {
+      update_user_book_read(id: $id, object: $dates) {
+        error
+        id
+      }
+    }
+  ]]
+
+  return mutate(self, query, { id = read_id, dates = dates }, "update_user_book_read")
+end
+
+function HardcoverApi:deleteRead(read_id)
+  local query = [[
+    mutation ($id: Int!) {
+      delete_user_book_read(id: $id) {
+        error
+        id
+      }
+    }
+  ]]
+
+  return mutate(self, query, { id = read_id }, "delete_user_book_read")
+end
+
+function HardcoverApi:journalsForRead(read_id, user_id)
+  local query = [[
+    query ($metadata: jsonb!, $userId: Int!) {
+      reading_journals(where: { user_id: { _eq: $userId }, metadata: { _contains: $metadata }}) {
+        id
+        event
+      }
+    }
+  ]]
+
+  local results, err = self:query(query, { metadata = { user_book_read_id = read_id }, userId = user_id })
+  if not results or not results.reading_journals then
+    return nil, err
+  end
+  return results.reading_journals
+end
+
+function HardcoverApi:deleteJournal(id)
+  local query = [[
+    mutation ($id: Int!) {
+      delete_reading_journal(id: $id) {
+        id
+      }
+    }
+  ]]
+
+  return mutate(self, query, { id = id }, "delete_reading_journal")
 end
 
 return HardcoverApi

@@ -337,7 +337,7 @@ function HardcoverMenu:getStatusSubMenuItems()
         self.dialog_manager:maybeConfirm({
           text = "Remove current book status?",
           ok_callback = function()
-            local result = Api:removeRead(self.state.book_status.id)
+            local result = Api:deleteUserBook(self.state.book_status.id)
             if result and result.id then
               self.state.book_status = {}
               menu_instance:updateItems()
