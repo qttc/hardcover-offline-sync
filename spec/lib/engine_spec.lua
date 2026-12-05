@@ -85,6 +85,9 @@ local function fakeApi()
   record("insertUserBook", function(object)
     return { id = 30, book_id = object.book_id, status_id = object.status_id, user_book_reads = { { id = 40 } } }
   end)
+  record("updateUserBook", function(id, object)
+    return { id = id, status_id = object.status_id, user_book_reads = { { id = 40 } } }
+  end)
   record("insertRead", 41)
   record("updateRead", { id = 40 })
   record("updateRating", { id = 30 })
@@ -172,6 +175,20 @@ describe("Engine:run", function()
     assert.are.equal("2026-11-01", api.calls[1][3].started_at)
     assert.are.equal(3, api.calls[2][2].privacy_setting_id)
     assert.are.equal(100, api.calls[2][2].metadata.position.value)
+  end)
+
+  it("changes the status of a book already on the shelf by id, without inserting it again", function()
+    local store, api = fakeStore(), fakeApi()
+    setupBook(store, 1, { hc_book_id = 50, hc_edition_id = 7, user_book_id = 30,
+      remote_seen = { id = 30, status_id = 2, user_book_reads = { { id = 40 } } } })
+    addAction(store, 1, "status", "status:1:5", { status_id = 5 }, DAY1)
+
+    run(store, api)
+
+    assert.are.same({ "updateUserBook" }, names(api))
+    assert.are.equal(30, api.calls[1][2])
+    assert.are.same({ status_id = 5, edition_id = 7 }, api.calls[1][3])
+    assert.are.equal("sent", store.actions[1].state)
   end)
 
   it("sends only the last day when the book is not tracked by day", function()

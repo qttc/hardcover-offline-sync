@@ -25,8 +25,23 @@ local function reviewBooks(store)
   return books
 end
 
+local function onlyIds(books, ids)
+  local wanted, result = {}, {}
+  for _, id in ipairs(ids) do
+    wanted[id] = true
+  end
+  for _, book in ipairs(books) do
+    if wanted[book.id] then
+      table.insert(result, book)
+    end
+  end
+  return result
+end
+
 -- The matcher accepts ISBN matches suggested as Read on its own (isbn_auto_accept), they leave the review list.
-function Wizard:show()
+-- With on_nothing_new the wizard is the first step of a sync: it shows only new books and hands over to the
+-- sending when there are none.
+function Wizard:show(on_nothing_new)
   local info = InfoMessage:new { text = "Ищем совпадения на Hardcover…" }
   UIManager:show(info)
   UIManager:forceRePaint()
@@ -41,11 +56,21 @@ function Wizard:show()
     self.auto_count = self.matcher:matchAll(new_ids).accepted
   end
   self.books = reviewBooks(self.store)
-  UIManager:close(info)
-  if #self.books == 0 then
-    UIManager:show(InfoMessage:new { text = "Новых книг нет: всё уже разобрано." })
-    return
+  self.first_run = not self.store:hasSuccessfulRun()
+  if on_nothing_new then
+    self.books = onlyIds(self.books, new_ids)
   end
+  UIManager:close(info)
+  if #self.books > 0 then
+    self:resume()
+  elseif on_nothing_new then
+    on_nothing_new()
+  else
+    UIManager:show(InfoMessage:new { text = "Новых книг нет: всё уже разобрано." })
+  end
+end
+
+function Wizard:resume()
   local cursor = tonumber(self.store:meta(CURSOR))
   for i, book in ipairs(self.books) do
     if book.id == cursor then
@@ -99,7 +124,8 @@ function Wizard:showStart()
     Page.paragraph(string.format("Принято по ISBN без вопросов: %d. Книги, которые на Hardcover уже в том же "
       .. "состоянии, мастер пропускает.", self.auto_count or 0), width),
   }
-  self:switchTo(Page:new { title = "Первая синхронизация", subtitle = "Hardcover", body = body,
+  self:switchTo(Page:new { title = self.first_run and "Первая синхронизация" or "Новые книги", subtitle = "Hardcover",
+    body = body,
     close_callback = function() self:close() end,
     buttons = { {
       { text = "Позже", callback = function() self:close() end },

@@ -15,6 +15,7 @@ local VerticalSpan = require("ui/widget/verticalspan")
 
 local HARDCOVER = require("hardcover/lib/constants/hardcover")
 local KoreaderSource = require("hardcover/lib/sources/koreader")
+local StatisticsDb = require("hardcover/lib/sources/statistics_db")
 local CardDraft = require("hardcover/lib/ui/card_draft")
 local Page = require("hardcover/lib/ui/page")
 
@@ -25,11 +26,11 @@ local METHOD = { isbn = "по ISBN", title = "по названию – пров
 local formatDate, formatRating = CardDraft.formatDate, CardDraft.formatRating
 local paragraph = Page.paragraph
 
-local function readingStats(store, book)
+local function readingStats(book)
   if not book.md5 then
     return false
   end
-  local days = KoreaderSource.aggregateDays(store:statisticsPageRows(book.md5))
+  local days = KoreaderSource.aggregateDays(StatisticsDb:pageRows(book.md5))
   if #days == 0 then
     return false
   end
@@ -45,7 +46,7 @@ local BookCard = Page:extend {}
 function BookCard:init()
   if not self.draft then
     self.draft = CardDraft.load(self.store, self.book)
-    self.stats = readingStats(self.store, self.book)
+    self.stats = readingStats(self.book)
     self.draft.daily = self.draft.daily and self.stats and true or false
     if self.stats then
       self.draft.started_at = self.draft.started_at or self.stats.first.last_at
@@ -64,6 +65,18 @@ function BookCard:init()
   end
   self.buttons = { self:navRow() }
   Page.init(self)
+end
+
+-- Outside the wizard (attention list, «Эта книга») one button decides and closes the card.
+function BookCard.open(services, book, on_saved)
+  UIManager:show(BookCard:new { store = services.store, matcher = services.matcher, book = book, next_text = "Сохранить",
+    on_next = function(card)
+      services.planner:decide(book.id, CardDraft.decision(card.draft))
+      UIManager:close(card)
+      if on_saved then
+        on_saved()
+      end
+    end }, "full")
 end
 
 function BookCard:rebuild()

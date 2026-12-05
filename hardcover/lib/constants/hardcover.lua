@@ -10,12 +10,10 @@ local Hardcover = {
     FOLLOWS = 2,
     PRIVATE = 3,
   },
-  CATEGORY = {
-    TAG = "Tag",
-  },
   ERROR = {
     JWT = "invalid-jwt",
     TOKEN = "Unable to verify token",
+    NO_TOKEN = "Not signed in to Hardcover",
   }
 }
 

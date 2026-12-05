@@ -83,23 +83,29 @@ const renderMain = () => menu("Инструменты", [
 
 const renderHardcover = () => menu("Инструменты › Hardcover", [
   { t: "Синхронизировать", r: `${TOTAL} записей`, act: "go:3" },
+  { t: "Мастер", act: "link:wizard.html" },
   { t: `Требует внимания (${ATTENTION.length})`, arrow: true, act: "go:6" },
-  { t: "Мастер", r: "новых книг нет", act: "link:wizard.html" },
-  { t: "Импорт PocketBook", r: "один раз", act: "link:pocketbook-import.html", sep: true },
-  { t: "Текущая книга: Сады Луны", head: true },
-  { t: "Привязка", r: "Сады Луны", arrow: true },
+  { t: "Эта книга: Сады Луны", arrow: true, act: "go:8" },
+  { t: "Ещё", arrow: true, act: "go:9" },
+]);
+
+const renderBook = () => menu("Hardcover › Эта книга: Сады Луны", [
+  { t: "Привязка: Сады Луны", arrow: true },
   { t: "Статус", r: "Читаю", arrow: true },
   { t: "Оценка", r: "–", arrow: true },
-  { t: "История книги", arrow: true, act: "go:7", sep: true },
+  { t: "История", arrow: true, act: "go:7" },
+]);
+
+const renderMore = () => menu("Hardcover › Ещё", [
   { t: "Настройки", arrow: true, act: "go:2" },
 ]);
 
-const renderSettings = () => menu("Hardcover › Настройки", [
+const renderSettings = () => menu("Hardcover › Ещё › Настройки", [
+  { t: "Аккаунт: reader", r: "выйти", sep: true },
   { t: "Совпадения по ISBN принимать без вопросов", check: settings.isbn, act: "toggle:isbn" },
   { t: "Порог «Брошено»", r: `${settings.days} дней`, arrow: true, act: "sub:threshold" },
-  { t: "Предлагать отправку при подключении к Wi-Fi", check: settings.prompt, act: "toggle:prompt" },
-  { t: "Спрашивать перед отправкой", r: "всегда", check: true, off: true, sep: true },
-  { t: "Токен Hardcover", r: "задан", arrow: true },
+  { t: "Видимость на Hardcover", arrow: true },
+  { t: "Спрашивать подтверждение смены статуса", check: settings.prompt, act: "toggle:prompt" },
 ]);
 
 const renderThreshold = () => spin({
@@ -173,10 +179,13 @@ Kit.start({
     { key: "result", name: "Результат" },
     { key: "attention", name: "Требует внимания" },
     { key: "history", name: "История книги" },
+    { key: "book", name: "Меню: Эта книга" },
+    { key: "more", name: "Меню: Ещё" },
   ],
   views: {
     main: renderMain, hardcover: renderHardcover, settings: renderSettings, threshold: renderThreshold,
     confirm: renderConfirm, sending: renderSending, result: renderResult, attention: renderAttention, history: renderHistory,
+    book: renderBook, more: renderMore,
   },
   subs: { threshold: { name: "Порог «Брошено» (из настроек)", host: "settings", overlay: true } },
   notes: {
@@ -185,14 +194,20 @@ Kit.start({
       "Положение пункта и соседние пункты условные.",
     ],
     hardcover: [
-      "Новые пункты v1: «Синхронизировать», «Требует внимания (N)», «Мастер», «Импорт PocketBook».",
-      "«Импорт PocketBook» виден только на PocketBook и только до первого импорта. «Мастер» открывается сам на новые книги, пункт нужен для повтора.",
-      "Подменю трекинга удалено: живой отправки во время чтения больше нет. Статус и оценка текущей книги пишутся в журнал и уходят при синхронизации.",
+      "Пункты по частоте (ARCHITECTURE §8). До первой успешной отправки главный пункт – «Первая синхронизация · N книг». Новые книги сначала проходят свои карточки мастера, потом отправка.",
+      "Без токена вместо «Синхронизировать» стоит «Войти в Hardcover»: ввод токена или файл hardcover_token.txt в koreader/settings. Журнал копится и без входа.",
+      "«Мастер» – всегда, для повтора. «Требует внимания» – только при N > 0. «Эта книга» – только при открытой книге.",
+    ],
+    book: [
+      "Привязка открывает ту же карточку, что в мастере: совпадение, издание, статус, даты, оценка.",
+      "Статус и оценка пишутся в журнал и уходят при синхронизации. История – строки журнала по книге.",
+    ],
+    more: [
+      "«Импорт из библиотеки PocketBook» появится здесь в v1.5, только на PocketBook и до первого импорта.",
     ],
     settings: [
-      "Настроек частоты трекинга, «всегда синхронизировать» и автовключения Wi-Fi больше нет.",
-      "«Спрашивать перед отправкой» показан выключенным для изменения: в v1 без вопроса не уходит ничего.",
-      "Отключить можно только сам вопрос при подключении. Тогда отправка – только из меню.",
+      "Настроек частоты трекинга, «всегда синхронизировать» и автовключения Wi-Fi больше нет: без вопроса не уходит ничего.",
+      "«Выйти» забывает токен, журнал на читалке остаётся и уйдёт после нового входа.",
     ],
     threshold: ["Штатный SpinWidget. Порог влияет на предложение статуса в мастере: начатая книга без открытий дольше порога – «Брошено»."],
     confirm: [

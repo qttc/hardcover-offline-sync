@@ -1,5 +1,4 @@
 local DocSettings = require("docsettings")
-local KoreaderVersion = require("version")
 local LuaSettings = require("luasettings")
 
 local _t = require("hardcover/lib/table_util")
@@ -15,14 +14,7 @@ local HardcoverSettings = {}
 HardcoverSettings.__index = HardcoverSettings
 
 function HardcoverSettings:new(path, ui)
-  local o = setmetatable({ settings = LuaSettings:open(path), ui = ui }, self)
-
-  if KoreaderVersion:getNormalizedCurrentVersion() < 202403010000
-      and o.settings:readSetting(SETTING.COMPATIBILITY_MODE) == nil then
-    o:updateSetting(SETTING.COMPATIBILITY_MODE, true)
-  end
-
-  return o
+  return setmetatable({ settings = LuaSettings:open(path), ui = ui }, self)
 end
 
 function HardcoverSettings:readSetting(key)
@@ -32,10 +24,6 @@ end
 function HardcoverSettings:updateSetting(key, value)
   self.settings:saveSetting(key, value)
   self.settings:flush()
-end
-
-function HardcoverSettings:compatibilityMode()
-  return self.settings:readSetting(SETTING.COMPATIBILITY_MODE) == true
 end
 
 function HardcoverSettings:setMenuConfirm(status)
@@ -95,22 +83,6 @@ function HardcoverSettings:currentLink()
   return book and store:activeLink(book.id)
 end
 
-function HardcoverSettings:bookLinked()
-  return self:currentLink() ~= nil
-end
-
-function HardcoverSettings:getLinkedBookId()
-  return _t.dig(self:currentLink(), "hc_book_id")
-end
-
-function HardcoverSettings:getLinkedEditionId()
-  return _t.dig(self:currentLink(), "hc_edition_id")
-end
-
-function HardcoverSettings:pages()
-  return _t.dig(self:currentLink(), "edition_pages")
-end
-
 -- Links of the upstream plugin lived in books[path]; they were confirmed by the user, so they stay confirmed.
 function HardcoverSettings:migrateLegacyLinks(store)
   if store:meta(LEGACY_MIGRATED) then
@@ -130,6 +102,8 @@ function HardcoverSettings:migrateLegacyLinks(store)
             edition_pages = legacy.pages,
             method = "legacy",
             confirmed = true,
+            title = legacy.title,
+            edition_label = legacy.edition_format,
           })
         end
       end

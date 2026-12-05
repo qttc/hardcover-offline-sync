@@ -2,6 +2,7 @@ local DocSettings = require("docsettings")
 local ReadHistory = require("readhistory")
 
 local Book = require("hardcover/lib/book")
+local StatisticsDb = require("hardcover/lib/sources/statistics_db")
 local Store = require("hardcover/lib/store")
 
 local KoreaderSource = {}
@@ -27,7 +28,7 @@ function KoreaderSource:scanBooks()
   local sidecars = sidecarsByMd5()
   local books = {}
   Store:transaction(function()
-    for _, row in ipairs(Store:statisticsBooks()) do
+    for _, row in ipairs(StatisticsDb:books()) do
       local sidecar = sidecars[row.md5] or {}
       local identifiers = Book:parseIdentifiers(sidecar.identifiers)
       local book = {
@@ -94,7 +95,7 @@ function KoreaderSource:deriveDays(md5, ui)
   if ui and ui.statistics then
     ui.statistics:insertDB()
   end
-  local days = self.aggregateDays(Store:statisticsPageRows(md5))
+  local days = self.aggregateDays(StatisticsDb:pageRows(md5))
   recordDays(md5, days)
   return days
 end

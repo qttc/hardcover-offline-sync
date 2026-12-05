@@ -99,7 +99,7 @@ end
 
 -- An ISBN link needs no confirmation, but only a suggested Read skips the card: an unseen DNF spoils the shelf.
 function Matcher:autoAccept(items)
-  if self.store:meta("isbn_auto_accept") ~= "true" then
+  if self.store:meta("isbn_auto_accept") ~= "1" then
     return 0
   end
   local planner = require("hardcover/lib/sync/planner"):new({ store = self.store, api = self.api })
@@ -110,7 +110,7 @@ function Matcher:autoAccept(items)
       planner:decide(item.book_id, { status = item.suggest_status, started_at = item.started_at,
         finished_at = item.finished_at, link = { hc_book_id = candidate.hc_book_id,
         hc_edition_id = candidate.hc_edition_id, edition_pages = candidate.edition_pages, method = "isbn",
-        confirmed = true } })
+        confirmed = true, title = candidate.title } })
       accepted = accepted + 1
     end
   end

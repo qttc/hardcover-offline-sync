@@ -15,6 +15,10 @@ Built for e-readers that stay offline most of the time, such as PocketBook, wher
 - **Needs attention page.** Unlinked books, unconfirmed matches, editions without a page count and sync errors, with relink and resend.
 - **One-time import from the PocketBook library.** Books finished in the stock PocketBook reader before you moved to KOReader.
 
+## Sign-in
+
+Until OAuth lands, the plugin uses your personal API token from [hardcover.app/account/api](https://hardcover.app/account/api). Paste it in Hardcover → «Войти в Hardcover», or drop a `hardcover_token.txt` with the token into `koreader/settings`: the plugin picks it up once and deletes the file. The token is kept in `koreader/settings/hardcoversync_settings.lua`, so plugin updates do not lose it. A `hardcover_config.lua` from the original plugin is moved there once. Without a token the journal keeps filling offline.
+
 The interactive mockup of the wizard is in [design/index.html](design/index.html), the architecture (in Russian) in [design/ARCHITECTURE.md](design/ARCHITECTURE.md).
 
 ## Credits

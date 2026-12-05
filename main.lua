@@ -15,9 +15,9 @@ local Api = require("hardcover/lib/hardcover_api")
 local AutoWifi = require("hardcover/lib/auto_wifi")
 local Hardcover = require("hardcover/lib/hardcover")
 local HardcoverSettings = require("hardcover/lib/hardcover_settings")
+local Token = require("hardcover/lib/token")
 local User = require("hardcover/lib/user")
 
-local DialogManager = require("hardcover/lib/ui/dialog_manager")
 local HardcoverMenu = require("hardcover/lib/ui/hardcover_menu")
 
 local HARDCOVER = require("hardcover/lib/constants/hardcover")
@@ -25,7 +25,6 @@ local HARDCOVER = require("hardcover/lib/constants/hardcover")
 local HardcoverApp = WidgetContainer:extend {
   name = "hardcoveroffline",
   is_doc_only = false,
-  enabled = true,
 }
 
 local HIGHLIGHT_MENU_NAME = "13_0_make_hardcover_highlight_item"
@@ -42,30 +41,14 @@ function HardcoverApp:init()
     self.ui
   )
   User.settings = self.settings
+  Token.settings = self.settings
   Api.on_error = function(err)
     self:onApiError(err)
   end
 
   self.wifi = AutoWifi:new()
-  self.dialog_manager = DialogManager:new {
-    settings = self.settings,
-    ui = self.ui,
-    wifi = self.wifi,
-  }
-  self.hardcover = Hardcover:new {
-    dialog_manager = self.dialog_manager,
-    settings = self.settings,
-    ui = self.ui,
-  }
-  self.menu = HardcoverMenu:new {
-    enabled = true,
-    plugin = self,
-    dialog_manager = self.dialog_manager,
-    hardcover = self.hardcover,
-    settings = self.settings,
-    ui = self.ui,
-    wifi = self.wifi,
-  }
+  self.hardcover = Hardcover:new { settings = self.settings, ui = self.ui }
+  self.menu = HardcoverMenu:new { plugin = self, hardcover = self.hardcover, settings = self.settings, ui = self.ui }
 
   Dispatcher:registerAction("hardcover_link", {
     category = "none",
@@ -82,16 +65,15 @@ function HardcoverApp:init()
   self.ui.menu:registerToMainMenu(self)
 end
 
+-- An invalid token is forgotten once: the menu offers «Войти в Hardcover» again, the journal keeps working.
 function HardcoverApp:onApiError(err)
-  if not err or not self.enabled then
-    return
-  end
-  if err == HARDCOVER.ERROR.TOKEN or _t.dig(err, "extensions", "code") == HARDCOVER.ERROR.JWT
-      or (err.message and string.find(err.message, "JWT")) then
-    self.enabled = false
-    self.menu.enabled = false
+  local message = type(err) == "table" and err.message or tostring(err)
+  local invalid = _t.dig(err, "extensions", "code") == HARDCOVER.ERROR.JWT or message:find("JWT", 1, true)
+    or message:find(HARDCOVER.ERROR.TOKEN, 1, true)
+  if invalid and Token:saved() then
+    Token:forget()
     UIManager:show(InfoMessage:new {
-      text = "Your Hardcover API key is not valid or has expired. Please update it and restart",
+      text = _("Токен Hardcover недействителен. Войдите заново: Hardcover → Войти в Hardcover."),
       icon = "notice-warning",
     })
   end
@@ -101,21 +83,18 @@ function HardcoverApp:addToMainMenu(menu_items)
   menu_items.hardcover = self.menu:mainMenu()
 end
 
-function HardcoverApp:newEngine()
+function HardcoverApp:syncServices()
   local Engine = require("hardcover/lib/sync/engine")
   local Limiter = require("hardcover/lib/sync/limiter")
-  return Engine:new { store = self.settings:store(), api = Api, limiter = Limiter:new {} }
-end
-
-function HardcoverApp:syncServices(engine)
   local Matcher = require("hardcover/lib/matcher")
   local Planner = require("hardcover/lib/sync/planner")
-  local store = self.settings:store()
+  local store, user_id = self.settings:store(), User:getId()
+  self.engine = Engine:new { store = store, api = Api, limiter = Limiter:new {} }
   return {
     store = store,
-    matcher = Matcher:new { store = store, api = Api },
-    planner = Planner:new { store = store, api = Api, user_id = User:getId() },
-    engine = engine or self:newEngine(),
+    matcher = Matcher:new { store = store, api = Api, user_id = user_id },
+    planner = Planner:new { store = store, api = Api, user_id = user_id },
+    engine = self.engine,
   }
 end
 
@@ -126,29 +105,28 @@ end
 
 -- Wi-Fi turned on outside KOReader sends no event, so open, resume and connect all ask; once per instance.
 function HardcoverApp:offerSync()
-  if self.sync_offered or not self.enabled or not NetworkMgr:isConnected() then
+  if self.sync_offered or not NetworkMgr:isConnected() or not Token:get() then
     return
   end
-  local engine = self:newEngine()
-  if engine:hasPending() then
+  if self.settings:store():pendingCount() > 0 then
     self.sync_offered = true
-    self:runSync(self:syncServices(engine))
+    self:runSync(self:syncServices())
   end
 end
 
 function HardcoverApp:withNetwork(open)
-  if not self.enabled then
-    return
-  end
   self.sync_offered = true
   self.wifi:wifiPrompt(function()
     open(self:syncServices())
   end)
 end
 
+-- New books go through their cards first, then everything is sent.
 function HardcoverApp:startSync()
   self:withNetwork(function(services)
-    self:runSync(services)
+    require("hardcover/lib/ui/wizard"):new(services):show(function()
+      self:runSync(services)
+    end)
   end)
 end
 
@@ -164,16 +142,27 @@ function HardcoverApp:openAttention()
   end)
 end
 
+-- The same card as in the wizard, for the open book; a book never matched is matched first.
+function HardcoverApp:openBookCard()
+  local book_id = self.ui.document and self.settings:ensureBook(self.ui.document.file)
+  if not book_id then
+    return
+  end
+  self:withNetwork(function(services)
+    local item = services.store:planItem(book_id)
+    if not (item and item.candidates) and not services.store:activeLink(book_id) then
+      services.matcher:matchAll({ book_id })
+    end
+    require("hardcover/lib/ui/book_card").open(services, services.store:book(book_id))
+  end)
+end
+
 function HardcoverApp:onHardcoverSync()
   self:startSync()
 end
 
 function HardcoverApp:onHardcoverLink()
-  if self.ui.document then
-    self.wifi:wifiPrompt(function()
-      self.hardcover:showLinkBookDialog(false, function() end)
-    end)
-  end
+  self:openBookCard()
 end
 
 function HardcoverApp:onReaderReady()
@@ -187,6 +176,13 @@ end
 
 function HardcoverApp:onNetworkConnected()
   self:offerSync()
+end
+
+-- The engine waits for the limiter on a scheduled task: stopping it unschedules that task.
+function HardcoverApp:onSuspend()
+  if self.engine then
+    self.engine:stop()
+  end
 end
 
 -- Days are copied from statistics on close, so a reset or disabled statistics plugin later loses nothing.
@@ -226,7 +222,6 @@ function HardcoverApp:registerHighlight()
   self.ui.highlight:addToHighlightDialog(HIGHLIGHT_MENU_NAME, function(this)
     return {
       text = _("Hardcover quote"),
-      enabled = self.enabled,
       callback = function()
         local selected_text = this.selected_text
         local raw_page = selected_text.pos0.page
@@ -239,12 +234,13 @@ function HardcoverApp:registerHighlight()
 end
 
 function HardcoverApp:onCloseWidget()
+  self:onSuspend()
+  self.engine = nil
   Api.on_error = nil
   self.settings.ui = nil
   self.ui = nil
   self.menu.ui = nil
   self.hardcover.ui = nil
-  self.dialog_manager.ui = nil
 end
 
 return HardcoverApp

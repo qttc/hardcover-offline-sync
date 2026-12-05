@@ -1,7 +1,6 @@
 local UIManager = require("ui/uimanager")
 
 local BookCard = require("hardcover/lib/ui/book_card")
-local CardDraft = require("hardcover/lib/ui/card_draft")
 local Page = require("hardcover/lib/ui/page")
 
 local REASON = {
@@ -41,12 +40,7 @@ function Attention:show()
 end
 
 function Attention:openCard(book)
-  UIManager:show(BookCard:new { store = self.store, matcher = self.matcher, book = book, next_text = "Сохранить",
-    on_next = function(card)
-      self.planner:decide(book.id, CardDraft.decision(card.draft))
-      UIManager:close(card)
-      self:refresh()
-    end }, "full")
+  BookCard.open(self, book, function() self:refresh() end)
 end
 
 function Attention:refresh()

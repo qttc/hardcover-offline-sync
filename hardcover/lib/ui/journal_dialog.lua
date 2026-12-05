@@ -10,10 +10,8 @@ local Size = require("ui/size")
 local SpinWidget = require("ui/widget/spinwidget")
 local TextWidget = require("ui/widget/textwidget")
 local ToggleSwitch = require("ui/widget/toggleswitch")
-local TextBoxWidget = require("ui/widget/textboxwidget")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
-local logger = require("logger")
 
 local JOURNAL_NOTE = "note"
 local JOURNAL_QUOTE = "quote"
@@ -28,11 +26,9 @@ local JournalDialog = InputDialog:extend {
   pages = _("???"),
   page = nil,
   edition_id = nil,
-  edition_type = nil,
   tags = {},
   hidden_tags = {},
   privacy_setting_id = 1,
-  select_edition_callback = nil
 }
 
 local function comma_split(text)
@@ -49,14 +45,6 @@ end
 
 function JournalDialog:init()
   self:setModified()
-
-  local text_widget = TextBoxWidget:new {
-    text = "I\n\nj",
-    face = Font:getFace("smallinfofont"),
-    for_measurement_only = true,
-  }
-  self.text_height = text_widget:getTextHeight()
-
   self.save_callback = function()
     return self.save_dialog_callback({
       book_id = self.book_id,
@@ -73,14 +61,22 @@ function JournalDialog:init()
 
   InputDialog.init(self)
   self.note_input = self._input_widget
+  self.tag_field = self:tagField(self.tags, _("Tags (comma separated)"))
+  self.hidden_tag_field = self:tagField(self.hidden_tags, _("Hidden tags (comma separated)"))
 
-  local journal_type
-  journal_type = ToggleSwitch:new {
+  self:addWidget(self:typeSwitch())
+  self:addWidget(self:pageRow())
+  self:addWidget(self:privacyRow())
+  self:addWidget(self.tag_field)
+  self:addWidget(self.hidden_tag_field)
+end
+
+function JournalDialog:typeSwitch()
+  local journal_type = ToggleSwitch:new {
     width = self.width - 30,
     margin = 10,
     margin_bottom = 20,
     alternate = false,
-
     toggle = { _("Note"), _("Quote") },
     values = { JOURNAL_NOTE, JOURNAL_QUOTE },
     config = self,
@@ -89,14 +85,15 @@ function JournalDialog:init()
     end
   }
   journal_type:setPosition(self.event_type == JOURNAL_NOTE and 1 or 2)
+  return journal_type
+end
 
+function JournalDialog:privacyRow()
   local privacy_label = TextWidget:new {
     text = "Privacy: ",
     face = Font:getFace("cfont", 16)
   }
-
-  local privacy_switch
-  privacy_switch = ToggleSwitch:new {
+  local privacy_switch = ToggleSwitch:new {
     width = self.width - 40 - privacy_label:getWidth(),
     toggle = { _("Public"), _("Follows"), _("Private") },
     values = { 1, 2, 3 },
@@ -107,44 +104,34 @@ function JournalDialog:init()
     end
   }
   privacy_switch:setPosition(self.privacy_setting_id)
+  return HorizontalGroup:new { privacy_label, HorizontalSpan:new { width = 10 }, privacy_switch }
+end
 
-  local privacy_row = HorizontalGroup:new {
-    privacy_label,
-    HorizontalSpan:new {
-      width = 10
-    },
-    privacy_switch
-  }
-
-  self.tag_field = InputText:new {
+function JournalDialog:tagField(tags, hint)
+  return InputText:new {
     width = self.width - Size.padding.default - Size.border.inputtext - 30,
-    input = table.concat(self.tags, ", "),
+    input = table.concat(tags, ", "),
     focused = false,
     show_parent = self,
     parent = self,
-    hint = _("Tags (comma separated)"),
+    hint = hint,
     face = Font:getFace("cfont", 16),
   }
-  self.hidden_tag_field = InputText:new {
-    width = self.width - Size.padding.default - Size.border.inputtext - 30,
-    input = table.concat(self.hidden_tags, ", "),
-    focused = false,
-    show_parent = self,
-    parent = self,
-    hint = _("Hidden tags (comma separated)"),
-    face = Font:getFace("cfont", 16),
-  }
+end
 
+function JournalDialog:pageText()
+  return _("page " .. self.page .. " of " .. self.pages)
+end
+
+function JournalDialog:pageRow()
   self.page_button = Button:new {
-    text = "page",
-    text_func = function()
-      return _("page " .. self.page .. " of " .. self.pages)
-    end,
-    width = (self.width - 10 - 30) / 2,
+    text = self:pageText(),
+    width = self.width - 40,
     text_font_size = 16,
     bordersize = Size.border.thin,
     callback = function()
-      local spinner = SpinWidget:new {
+      self:onCloseKeyboard()
+      UIManager:show(SpinWidget:new {
         value = self.page,
         value_min = 0,
         value_max = self.pages,
@@ -154,43 +141,12 @@ function JournalDialog:init()
         title_text = _("Set current page"),
         callback = function(spin)
           self.page = spin.value
-          self.page_button:setText(self.page_button.text_func(self), self.page_button.width)
+          self.page_button:setText(self:pageText(), self.page_button.width)
         end
-      }
-      self:onCloseKeyboard()
-      UIManager:show(spinner)
+      })
     end
   }
-
-  self.edition_button = Button:new {
-    text = "edition",
-    text_func = function()
-      return self.edition_format or "Physical Book"
-    end,
-    width = (self.width - 10 - 30) / 2,
-    text_font_size = 16,
-    bordersize = Size.border.thin,
-    callback = self.select_edition_callback
-  }
-
-  local edition_row = FrameContainer:new {
-    padding_top = 10,
-    padding_bottom = 8,
-    bordersize = 0,
-    HorizontalGroup:new {
-      self.edition_button,
-      HorizontalSpan:new {
-        width = 10
-      },
-      self.page_button
-    }
-  }
-
-  self:addWidget(journal_type)
-  self:addWidget(edition_row)
-  self:addWidget(privacy_row)
-  self:addWidget(self.tag_field)
-  self:addWidget(self.hidden_tag_field)
+  return FrameContainer:new { padding_top = 10, padding_bottom = 8, bordersize = 0, self.page_button }
 end
 
 function JournalDialog:onConfigChoose(values, name, event, args, position)
@@ -198,15 +154,6 @@ function JournalDialog:onConfigChoose(values, name, event, args, position)
     -- TODO regional refresh
     UIManager:setDirty(self.dialog, "ui")
   end)
-end
-
-function JournalDialog:setEdition(edition_id, edition_format, edition_pages)
-  self.edition_id = edition_id
-  self.edition_format = edition_format
-  self.pages = edition_pages or self.pages
-
-  self.page_button:setText(self.page_button.text_func(), self.page_button.width)
-  self.edition_button:setText(self.edition_button.text_func(), self.edition_button.width)
 end
 
 function JournalDialog:setModified()

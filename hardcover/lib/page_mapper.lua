@@ -1,5 +1,3 @@
-local _t = require("hardcover/lib/table_util")
-
 local PageMapper = {}
 PageMapper.__index = PageMapper
 
@@ -11,37 +9,6 @@ end
 -- The epsilon keeps 0.29 * 100 = 28.999... from losing a page.
 function PageMapper.mapPct(pct, edition_pages)
   return math.floor(pct * edition_pages + 1e-9)
-end
-
-function PageMapper:getUnmappedPage(remote_page, document_pages, remote_pages)
-  self:checkIgnorePagemap()
-
-  local document_page = self.state.page_map and _t.binSearch(self.state.page_map, remote_page)
-
-  if not document_page then
-    document_page = math.floor((remote_page / remote_pages) * document_pages)
-  end
-
-  return document_page
-end
-
-function PageMapper:getMappedPage(raw_page, document_pages, remote_pages)
-  self:checkIgnorePagemap()
-
-  if self.state.page_map then
-    local mapped_page = self.state.page_map[raw_page]
-    if mapped_page then
-      return mapped_page
-    elseif raw_page > self.state.page_map_range.last_page then
-      return remote_pages or self.state.page_map_range.real_page
-    end
-  end
-
-  if remote_pages and document_pages then
-    return math.floor((raw_page / document_pages) * remote_pages)
-  end
-
-  return raw_page
 end
 
 function PageMapper:usePageMap()

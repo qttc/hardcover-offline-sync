@@ -1,6 +1,7 @@
 package.loaded["docsettings"] = {}
 package.loaded["readhistory"] = { hist = {} }
 package.loaded["hardcover/lib/store"] = {}
+package.loaded["hardcover/lib/sources/statistics_db"] = {}
 
 local KoreaderSource = require("hardcover/lib/sources/koreader")
 

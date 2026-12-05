@@ -116,8 +116,8 @@ describe("CardDraft", function()
     it("carries the link of the match", function()
       local link = decided(STATUS.FINISHED).link
 
-      assert.are.same({ hc_book_id = 8, hc_edition_id = 80, edition_pages = 704, method = "isbn", confirmed = true },
-        link)
+      assert.are.same({ hc_book_id = 8, hc_edition_id = 80, edition_pages = 704, method = "isbn", confirmed = true,
+        title = "Страхи мудреца" }, link)
     end)
   end)
 

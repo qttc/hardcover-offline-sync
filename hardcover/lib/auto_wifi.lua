@@ -23,8 +23,4 @@ function AutoWifi:wifiPrompt(callback)
   NetworkMgr:promptWifiOn(callback and function() callback(true) end or nil)
 end
 
-function AutoWifi:wifiDisablePrompt()
-  NetworkMgr:toggleWifiOff()
-end
-
 return AutoWifi

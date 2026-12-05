@@ -4,43 +4,8 @@ local json = require("json")
 
 local Store = {}
 
-local MIGRATIONS = {
-  [[
-    CREATE TABLE book (
-      id INTEGER PRIMARY KEY, md5 TEXT UNIQUE, pb_book_id INTEGER, source TEXT NOT NULL,
-      title TEXT, authors TEXT, isbn TEXT, file_path TEXT, last_open INTEGER
-    );
-    CREATE TABLE link (
-      id INTEGER PRIMARY KEY, book_id INTEGER NOT NULL REFERENCES book(id),
-      hc_book_id INTEGER NOT NULL, hc_edition_id INTEGER, edition_pages INTEGER, method TEXT NOT NULL,
-      confirmed INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, user_book_id INTEGER,
-      created_shelf INTEGER NOT NULL DEFAULT 0, remote_before TEXT, remote_seen TEXT, created_at INTEGER NOT NULL
-    );
-    CREATE INDEX link_book_active ON link(book_id, active);
-    CREATE TABLE action (
-      id INTEGER PRIMARY KEY, book_id INTEGER NOT NULL REFERENCES book(id),
-      link_id INTEGER NOT NULL REFERENCES link(id), read_no INTEGER NOT NULL DEFAULT 1,
-      type TEXT NOT NULL, key TEXT NOT NULL, payload TEXT, occurred_at INTEGER, source TEXT,
-      state TEXT NOT NULL DEFAULT 'pending', sent_payload TEXT, remote_id INTEGER,
-      attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, sent_at INTEGER, run_id INTEGER,
-      UNIQUE(link_id, key)
-    );
-    CREATE INDEX action_book_state ON action(book_id, state);
-    CREATE INDEX action_state ON action(state);
-    CREATE TABLE plan_item (
-      book_id INTEGER PRIMARY KEY REFERENCES book(id), state TEXT NOT NULL DEFAULT 'new',
-      candidates TEXT, suggest_status TEXT, suggest_reason TEXT, status TEXT,
-      started_at INTEGER, finished_at INTEGER, rating REAL, daily INTEGER, decided_at INTEGER
-    );
-    CREATE INDEX plan_item_state ON plan_item(state);
-    CREATE TABLE sync_run (
-      id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, finished_at INTEGER, result TEXT,
-      sent INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0
-    );
-  ]],
-}
-
 local ATTENTION_STATES = "'unlinked', 'needs_confirm', 'no_pages', 'conflict', 'error'"
+local REVIEW_STATES = "'new', 'matched', 'unlinked', 'needs_confirm'"
 local JSON_FIELDS = { payload = true, sent_payload = true, remote_before = true, remote_seen = true, candidates = true }
 
 local conn
@@ -76,7 +41,8 @@ local function rowToTable(row, header)
   return t
 end
 
-local function collectRows(stmt)
+-- Shared with the statistics reader: the same row decoding for a statement of another connection.
+function Store.collectRows(stmt)
   local rows = {}
   local row, header = stmt:step({}, {})
   while row do
@@ -87,7 +53,7 @@ local function collectRows(stmt)
 end
 
 local function queryRows(sql, ...)
-  return collectRows(prepared(sql):bind(...))
+  return Store.collectRows(prepared(sql):bind(...))
 end
 
 local function queryRow(sql, ...)
@@ -109,9 +75,10 @@ end
 local function migrate()
   conn:exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);")
   local version = tonumber(Store:meta("schema_version")) or 0
-  for i = version + 1, #MIGRATIONS do
+  local migrations = require("hardcover/lib/store/schema")
+  for i = version + 1, #migrations do
     Store:transaction(function()
-      conn:exec(MIGRATIONS[i])
+      conn:exec(migrations[i])
       Store:meta("schema_version", i)
     end)
   end
@@ -187,9 +154,9 @@ function Store:setLink(book_id, link)
     run("UPDATE link SET active = 0 WHERE book_id = ? AND active = 1", book_id)
     run([[
       INSERT INTO link(book_id, hc_book_id, hc_edition_id, edition_pages, method, confirmed, user_book_id,
-        created_shelf, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+        created_shelf, created_at, title, edition_label) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ]], book_id, link.hc_book_id, link.hc_edition_id, link.edition_pages, link.method, bool(link.confirmed),
-      link.user_book_id, bool(link.created_shelf), os.time())
+      link.user_book_id, bool(link.created_shelf), os.time(), link.title, link.edition_label)
     link_id = toLua(conn:rowexec("SELECT last_insert_rowid()"))
     if old then
       run([[
@@ -205,8 +172,10 @@ end
 
 -- Changing the edition keeps the link: a new link would send every sent day again.
 function Store:updateLink(link_id, link)
-  run("UPDATE link SET hc_edition_id = ?, edition_pages = ?, method = ?, confirmed = ? WHERE id = ?",
-    link.hc_edition_id, link.edition_pages, link.method, bool(link.confirmed), link_id)
+  run([[
+    UPDATE link SET hc_edition_id = ?, edition_pages = ?, method = ?, confirmed = ?,
+      title = coalesce(?, title), edition_label = ? WHERE id = ?
+  ]], link.hc_edition_id, link.edition_pages, link.method, bool(link.confirmed), link.title, link.edition_label, link_id)
 end
 
 -- remote_before keeps the shelf as it was before the plugin touched it; {} means the book was not there.
@@ -276,6 +245,10 @@ function Store:pendingCount()
   return queryRow("SELECT count(*) AS count " .. SENDABLE).count
 end
 
+function Store:hasSuccessfulRun()
+  return queryRow("SELECT 1 AS ok FROM sync_run WHERE result = 'ok' LIMIT 1") ~= nil
+end
+
 function Store:startRun()
   run("INSERT INTO sync_run(started_at) VALUES(?)", os.time())
   return toLua(conn:rowexec("SELECT last_insert_rowid()"))
@@ -316,31 +289,19 @@ function Store:attention()
   ]]):format(ATTENTION_STATES))
 end
 
--- statistics.sqlite3 belongs to KOReader: opened read-only and only for the duration of one query.
-local function readStatistics(sql, ...)
-  local stats = SQ3.open(DataStorage:getSettingsDir() .. "/statistics.sqlite3", "ro")
-  local ok, rows = pcall(function(...)
-    return collectRows(stats:prepare(sql):bind(...))
-  end, ...)
-  stats:close()
-  if not ok then
-    error(rows, 0)
-  end
-  return rows
+-- Books the wizard still has to show, most recently opened first.
+function Store:reviewItems()
+  return queryRows(([[
+    SELECT plan_item.*, book.title, book.authors, book.md5, book.source, book.last_open
+    FROM plan_item JOIN book ON book.id = plan_item.book_id
+    WHERE plan_item.state IN (%s)
+    ORDER BY book.last_open DESC
+  ]]):format(REVIEW_STATES))
 end
 
-function Store:statisticsBooks()
-  return readStatistics([[
-    SELECT md5, title, authors, max(last_open) AS last_open FROM book WHERE md5 IS NOT NULL GROUP BY md5
-  ]])
-end
-
-function Store:statisticsPageRows(md5)
-  return readStatistics([[
-    SELECT date(start_time, 'unixepoch', 'localtime') AS day, page, total_pages, duration, start_time
-    FROM page_stat_data WHERE id_book IN (SELECT id FROM book WHERE md5 = ?)
-    ORDER BY start_time
-  ]], md5)
+-- The book's history: every action of every link, newest first.
+function Store:bookActions(book_id)
+  return queryRows("SELECT * FROM action WHERE book_id = ? ORDER BY occurred_at DESC, id DESC", book_id)
 end
 
 return Store

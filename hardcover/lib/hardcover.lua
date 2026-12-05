@@ -1,85 +1,14 @@
--- Book-level actions of the open document: linking and the local journal of status, rating and quotes.
+-- Book-level actions of the open document: the local journal of status, rating and quotes.
 local _ = require("gettext")
-local logger = require("logger")
-local util = require("util")
 
+local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
-
-local Api = require("hardcover/lib/hardcover_api")
-local Book = require("hardcover/lib/book")
-local User = require("hardcover/lib/user")
 
 local Hardcover = {}
 Hardcover.__index = Hardcover
 
 function Hardcover:new(o)
   return setmetatable(o, self)
-end
-
-function Hardcover:showLinkBookDialog(force_search, link_callback)
-  local search_value, books, err = self:findBookOptions(force_search)
-
-  if err then
-    logger.err(err)
-    return
-  end
-
-  self.dialog_manager:buildSearchDialog(
-    "Select book",
-    books,
-    {
-      book_id = self.settings:getLinkedBookId()
-    },
-    function(book)
-      self:linkBook(book)
-      link_callback(book)
-    end,
-    function(search)
-      self.dialog_manager:updateSearchResults(search)
-      return true
-    end,
-    search_value
-  )
-end
-
--- A link chosen by hand is confirmed: unsent actions of the previous link move to it.
-function Hardcover:linkBook(book)
-  local store = self.settings:store()
-  store:transaction(function()
-    local book_id = self.settings:ensureBook(self.ui.document.file)
-    if book_id then
-      store:setLink(book_id, {
-        hc_book_id = book.book_id,
-        hc_edition_id = book.edition_id,
-        edition_pages = book.pages,
-        method = "manual",
-        confirmed = true,
-      })
-    end
-  end)
-end
-
-function Hardcover:findBookOptions(force_search)
-  local props = self.ui.document:getProps()
-  local identifiers = Book:parseIdentifiers(props.identifiers)
-  local user_id = User:getId()
-
-  if not force_search then
-    local book_lookup = Api:findBookByIdentifiers(identifiers, user_id)
-    if book_lookup then
-      return nil, { book_lookup }
-    end
-  end
-
-  local title = props.title
-  if not title or title == "" then
-    local _dir, path = util.splitFilePathName(self.ui.document.file)
-    local filename, _suffix = util.splitFileNameSuffix(path)
-
-    title = filename:gsub("_", " ")
-  end
-  local result, err = Api:findBooks(title, props.authors, user_id)
-  return title, result, err
 end
 
 -- Without a confirmed link the action has nowhere to go: status and rating wait in plan_item for the wizard.
@@ -125,52 +54,49 @@ function Hardcover:recordRating(rating)
   }, "rating", rating)
 end
 
+-- The entry is kept as a share of the book: the page it maps to is computed when it is sent.
+function Hardcover:recordJournalEntry(file, entry, pct, edition_pages)
+  local sha2 = require("ffi/sha2")
+  return self:recordAction(file, {
+    type = entry.event_type,
+    key = entry.event_type .. ":" .. sha2.md5(entry.text .. "|" .. entry.page),
+    payload = {
+      entry = entry.text,
+      pct = edition_pages and entry.page / edition_pages or pct,
+      page = entry.page,
+      privacy = entry.privacy_setting_id,
+      tags = entry.tags,
+      hidden_tags = entry.hidden_tags,
+    },
+    source = "user",
+  })
+end
+
 function Hardcover:showJournalDialog(text, raw_page, event_type)
   local link = self.settings:currentLink()
   if not (link and link.confirmed == 1) then
-    self.dialog_manager:showError(_("Link the book to Hardcover first"))
+    UIManager:show(InfoMessage:new { text = _("Сначала привяжите книгу к Hardcover"), icon = "notice-warning",
+      timeout = 2 })
     return
   end
-
   local PageMapper = require("hardcover/lib/page_mapper")
   local JournalDialog = require("hardcover/lib/ui/journal_dialog")
-  local sha2 = require("ffi/sha2")
-
-  local file = self.ui.document.file
-  local edition_pages = link.edition_pages
+  local file, edition_pages = self.ui.document.file, link.edition_pages
   local pct, page = PageMapper:new({ state = {}, ui = self.ui })
     :getRemotePagePercent(raw_page, self.ui.document:getPageCount(), edition_pages)
-
   local dialog
   dialog = JournalDialog:new {
     input = text,
     event_type = event_type,
     edition_id = link.hc_edition_id,
-    edition_format = _("Linked edition"),
     page = page,
     pages = edition_pages,
     privacy_setting_id = tonumber(self.settings:store():meta("privacy")) or 1,
-    select_edition_callback = function() end,
     save_dialog_callback = function(entry)
-      local saved = self:recordAction(file, {
-        type = entry.event_type,
-        key = entry.event_type .. ":" .. sha2.md5(entry.text .. "|" .. entry.page),
-        payload = {
-          entry = entry.text,
-          pct = edition_pages and entry.page / edition_pages or pct,
-          page = entry.page,
-          privacy = entry.privacy_setting_id,
-          tags = entry.tags,
-          hidden_tags = entry.hidden_tags,
-        },
-        source = "user",
-      })
-      if not saved then
+      if not self:recordJournalEntry(file, entry, pct, edition_pages) then
         return false, _("Could not be saved")
       end
-      UIManager:nextTick(function()
-        UIManager:close(dialog)
-      end)
+      UIManager:nextTick(function() UIManager:close(dialog) end)
       return true, _("Saved, will be sent with the next sync")
     end,
   }

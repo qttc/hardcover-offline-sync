@@ -34,7 +34,7 @@ local function matchOf(candidate, method)
     title = candidate.title, year = candidate.release_year }
 end
 
--- The link row has no title: the Hardcover side is shown from the candidate with the same book id.
+-- Links made before the title column show the title of the candidate with the same book id.
 local function currentMatch(store, book_id, item)
   local candidates = item.candidates or {}
   local link = store:activeLink(book_id)
@@ -50,6 +50,7 @@ local function currentMatch(store, book_id, item)
   end
   local match = matchOf(shown, link.method)
   match.hc_book_id, match.hc_edition_id = link.hc_book_id, link.hc_edition_id
+  match.title, match.edition = link.title or shown.title, link.edition_label
   match.edition_pages = link.edition_pages or shown.edition_pages
   match.confirmed = link.confirmed == 1 and item.state ~= "needs_confirm"
   return match
@@ -93,7 +94,8 @@ function CardDraft.decision(draft)
     finished_at = status == STATUS.FINISHED and draft.finished_at or nil,
     rating = CardDraft.rateable(status) and draft.rating or nil,
     link = link and { hc_book_id = link.hc_book_id, hc_edition_id = link.hc_edition_id,
-      edition_pages = link.edition_pages, method = link.method, confirmed = link.confirmed } }
+      edition_pages = link.edition_pages, method = link.method, confirmed = link.confirmed, title = link.title,
+      edition_label = link.edition } }
 end
 
 return CardDraft
