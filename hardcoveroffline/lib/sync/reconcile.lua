@@ -11,6 +11,7 @@ local UNDECIDED = Reconcile.UNDECIDED
 
 -- A conflict waits for the user's choice in decide, a later plan does not clear it.
 -- A legacy link never skips its card: the old plugin may have put the book on a wrong Hardcover book.
+-- Pages arriving (an edition adopted from the shelf) end no_pages: the book's days can go out as decided.
 local function nextState(item, link, user_book, conflict, waiting_pages)
   if conflict or item.state == "conflict" then
     return "conflict"
@@ -18,17 +19,22 @@ local function nextState(item, link, user_book, conflict, waiting_pages)
   if UNDECIDED[item.state] and link.method ~= "legacy" and user_book and user_book.status_id == item.suggest_status then
     return "in_sync"
   end
-  return waiting_pages and "no_pages" or item.state
+  if waiting_pages then
+    return "no_pages"
+  end
+  return item.state == "no_pages" and link.edition_pages and "decided" or item.state
 end
 
 -- A book off the shelf with no status of its own on the way: what is left (days, rating) would wait for a shelf
 -- entry forever, and putting the book back is the user's call, so it goes to attention until decided again. That
 -- holds whether the plugin or the website put it there (in_sync, skipped). A book still to decide gets its card
 -- instead, one without edition pages is in attention already. A status in flight or due for a retry puts it there.
+-- A volume group's status is its lead's: the lead is judged, the other volumes never send one.
 local STATUS_ON_THE_WAY = { pending = true, sending = true, failed = true }
 
-function Reconcile:removedFromShelf(item, link, user_book, actions)
-  if user_book or UNDECIDED[item.state] or item.state == "no_pages" or #actions == 0 then
+function Reconcile:removedFromShelf(item, link, user_book, actions, view)
+  if user_book or UNDECIDED[item.state] or item.state == "no_pages" or #actions == 0
+    or view and view.lead ~= item.book_id then
     return false
   end
   for _, action in ipairs(self.store:bookActions(item.book_id)) do
@@ -62,7 +68,8 @@ local function logConflict(action, user_book)
     ["local"] = field == "finished_at" and Compare.isoDate(value) or value })
 end
 
--- A volume's day and read are compared as the group sends them: the share of the whole, the group's dates.
+-- A volume's day and read are compared as the group sends them: the share of the whole, the group's dates. A
+-- member's status and rating never go out (Volumes.overruled), so they cannot conflict either.
 function Reconcile:reconcileBook(book, link, user_book)
   local conflict, waiting_pages = false, false
   local actions = self.store:pendingActions(book.id)
@@ -70,7 +77,8 @@ function Reconcile:reconcileBook(book, link, user_book)
   self:adoptShelfEdition(book, link, user_book)
   for _, action in ipairs(actions) do
     local compared = Volumes.scale(view, action)
-    local covered = action.type == "read" and Compare.readCovered(compared, user_book)
+    local covered = Volumes.overruled(view, action)
+      or action.type == "read" and Compare.readCovered(compared, user_book)
       or action.type ~= "read" and Compare.onServer(compared, user_book, link.edition_pages)
     if covered then
       self.store:setActionState(action.id, "skipped")
@@ -83,7 +91,7 @@ function Reconcile:reconcileBook(book, link, user_book)
   self.store:saveRemote(link.id, user_book)
   local item = self.items[book.id] or self.store:planItem(book.id) or { book_id = book.id, state = "new" }
   item.state = nextState(item, link, user_book, conflict, waiting_pages)
-  if self:removedFromShelf(item, link, user_book, actions) then
+  if self:removedFromShelf(item, link, user_book, actions, view) then
     item.state, item.suggest_reason = "conflict", self.REMOVED_REASON
   end
   item.remote = Compare.remoteSummary(user_book)

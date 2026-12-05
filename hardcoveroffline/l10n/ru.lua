@@ -85,6 +85,7 @@ return {
   ["Edition"] = "Издание",
   ["Start date"] = "Начало",
   ["Finish date"] = "Окончание",
+  ["The finish date can't be before the start date."] = "Дата окончания не может быть раньше даты начала.",
   ["Skip"] = "Пропустить",
   ["Back"] = "Назад",
   ["Next"] = "Дальше",

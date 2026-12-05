@@ -23,6 +23,12 @@ local function toItems(list, toItem, on_pick)
   return items
 end
 
+local function answerVolumes(card, volume_of)
+  card.draft.volume_of = volume_of
+  CardDraft.save(card.store, card.draft)
+  card:rebuild()
+end
+
 -- Another local book already on this Hardcover book is either a volume of the same book or a wrong match:
 -- only the user can tell. «Yes» joins its volume group.
 local function askVolumes(card)
@@ -39,11 +45,8 @@ local function askVolumes(card)
     text = _("These are volumes of one book?") .. "\n\n"
       .. T(_("%1 is also linked to this Hardcover book. Volumes go out as one read."), others[1].title or ""),
     ok_text = _("Yes"), cancel_text = _("No"),
-    ok_callback = function()
-      card.draft.volume_of = others[1].book_id
-      card:rebuild()
-    end,
-    cancel_callback = function() card:rebuild() end,
+    ok_callback = function() answerVolumes(card, others[1].book_id) end,
+    cancel_callback = function() answerVolumes(card, false) end,
   })
 end
 

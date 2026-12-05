@@ -119,6 +119,7 @@ describe("Volumes of one Hardcover book", function()
     local id1, id2 = decideBoth(api, vol1, vol2, { status2 = STATUS.FINISHED, join = false, edition = false })
     expect.eq(Store:volumeGroup(id1), nil, "no group before the migration")
     expect.ok(#App.actions("pending", "day") >= 12, "per-volume days pending")
+    Store.run("ALTER TABLE plan_item DROP COLUMN volume_of") -- the device was on schema 6, before this column
     Store:meta("schema_version", 6)
     Store:close()
     Store:open()

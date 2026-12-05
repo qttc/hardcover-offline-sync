@@ -1,4 +1,5 @@
 local DateTimeWidget = require("ui/widget/datetimewidget")
+local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
 
 local _ = require("hardcoveroffline/lib/l10n")
@@ -8,6 +9,8 @@ local CardValues = require("hardcoveroffline/lib/ui/card_values")
 local Page = require("hardcoveroffline/lib/ui/page")
 
 local STATUS = HARDCOVER.STATUS
+-- KOReader's date picker starts at 2021 by default; books read long ago need earlier years.
+local YEAR_MIN = 1990
 
 -- Full-screen choosers behind the status, dates and rating rows of a book card; each change goes to card:changed().
 local CardChoosers = {}
@@ -53,8 +56,11 @@ end
 local function pickDate(card, menu, field, title)
   local date = os.date("*t", card.draft[field] or os.time())
   UIManager:show(DateTimeWidget:new { year = date.year, month = date.month, day = date.day, title_text = title,
-    ok_text = _("Done"), callback = function(picked)
-      card.draft[field] = os.time { year = picked.year, month = picked.month, day = picked.day, hour = 12 }
+    year_min = YEAR_MIN, year_max = os.date("*t").year, ok_text = _("Done"), callback = function(picked)
+      local ts = os.time { year = picked.year, month = picked.month, day = picked.day, hour = 12 }
+      if not CardDraft.setDate(card.draft, field, ts) then
+        return UIManager:show(InfoMessage:new { text = _("The finish date can't be before the start date.") })
+      end
       refreshDates(card, menu)
     end })
 end

@@ -185,7 +185,7 @@ function HardcoverMenu:settingsItems()
       checked_func = function() return self.settings:menuConfirm() end,
       callback = function() self.settings:setMenuConfirm(not self.settings:menuConfirm()) end },
     { text = _("Debug journal"), checked_func = function() return Log.enabled() end,
-      callback = function() store:meta("debug_log", Log.enabled() and 0 or 1) end },
+      callback = function() self.settings:updateSetting("debug_log", not Log.enabled()) end },
     { text = _("Export debug journal"), keep_menu_open = true, callback = function() self:exportDebugLog() end },
   }
   if Token:saved() then

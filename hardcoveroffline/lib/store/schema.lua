@@ -85,4 +85,8 @@ return {
         AND plan_item.status IS NOT NULL)
       AND book_id IN (SELECT book_id FROM plan_item WHERE decided_at IS NOT NULL AND status IS NOT NULL);
   ]],
+  -- plan_item.volume_of: the card's answer in the volumes dialog until the card is decided (0 = «No»).
+  [[
+    ALTER TABLE plan_item ADD COLUMN volume_of INTEGER;
+  ]],
 }

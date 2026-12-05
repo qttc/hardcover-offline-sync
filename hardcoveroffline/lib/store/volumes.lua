@@ -15,6 +15,11 @@ function Volumes:joinVolumeGroup(book_id, volume_of)
   self.run("UPDATE link SET volume_group = ? WHERE active = 1 AND book_id IN (?, ?)", group, book_id, volume_of)
 end
 
+-- The other members stay grouped; one left alone is a book alone again (volumeGroup gives nil).
+function Volumes:leaveVolumeGroup(book_id)
+  self.run("UPDATE link SET volume_group = NULL WHERE book_id = ? AND active = 1", book_id)
+end
+
 -- Members in reading order; a volume without reading days goes last.
 function Volumes:volumeGroup(book_id)
   local members = self.queryRows([[

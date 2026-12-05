@@ -219,4 +219,36 @@ describe("CardDraft", function()
     assert.are.equal(STATUS.READING, store.saved.status)
     assert.is_true(store.saved.daily)
   end)
+  describe("volumes dialog answer", function()
+    it("is kept by save and load: a book, or «No» as false", function()
+      local store = fakeStore({ book_id = 1, status = STATUS.READING, candidates = { ISBN_MATCH } })
+      local draft = CardDraft.load(store, { id = 1 })
+      draft.volume_of = false
+      CardDraft.save(store, draft)
+      assert.are.equal(false, CardDraft.load(fakeStore(store.saved), { id = 1 }).volume_of)
+      assert.are.equal(false, CardDraft.decision(CardDraft.load(fakeStore(store.saved), { id = 1 })).link.volume_of)
+      draft.volume_of = 2
+      CardDraft.save(store, draft)
+      assert.are.equal(2, CardDraft.load(fakeStore(store.saved), { id = 1 }).volume_of)
+    end)
+  end)
+
+  describe("setDate", function()
+    local START, FINISH = os.time { year = 2020, month = 3, day = 10, hour = 12 },
+      os.time { year = 2020, month = 3, day = 20, hour = 12 }
+
+    it("refuses a finish before the start and keeps the dates", function()
+      local draft = { status = STATUS.FINISHED, started_at = START, finished_at = FINISH }
+      assert.is_false(CardDraft.setDate(draft, "finished_at", START - 86400))
+      assert.is_false(CardDraft.setDate(draft, "started_at", FINISH + 86400))
+      assert.are.same({ START, FINISH }, { draft.started_at, draft.finished_at })
+    end)
+
+    it("takes a valid date, and any start for a book that is not Read", function()
+      local draft = { status = STATUS.FINISHED, started_at = START, finished_at = FINISH }
+      assert.is_true(CardDraft.setDate(draft, "finished_at", FINISH + 86400))
+      draft.status = STATUS.READING
+      assert.is_true(CardDraft.setDate(draft, "started_at", FINISH + 5 * 86400))
+    end)
+  end)
 end)

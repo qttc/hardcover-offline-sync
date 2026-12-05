@@ -22,7 +22,8 @@ local function shares(members)
 end
 
 -- nil for a book alone. Start: the first volume's first day (or an earlier date the user gave it); finish: the
--- last volume's last reading day, only when that volume is finished. Never the day of the sync.
+-- last volume's finish date (its last reading day unless the user set one), only when that volume is finished.
+-- Never the day of the sync.
 function Volumes.of(store, book_id)
   local members = store:volumeGroup(book_id)
   if not members then
@@ -35,9 +36,14 @@ function Volumes.of(store, book_id)
   if first_item.started_at and (not started or first_item.started_at < started) then
     started = first_item.started_at
   end
-  local finished = last_item.status == STATUS.FINISHED and (last.last_at or last_item.finished_at) or nil
+  local finished = last_item.status == STATUS.FINISHED and (last_item.finished_at or last.last_at) or nil
   return { members = members, shares = shares(members), lead = last.book_id, first_at = first.first_at,
     last_at = last.last_at or last_item.finished_at, dates = { started_at = started, finished_at = finished } }
+end
+
+-- A group has one status and rating, its lead's: a finished earlier volume does not finish the book.
+function Volumes.overruled(view, action)
+  return view ~= nil and action.book_id ~= view.lead and (action.type == "status" or action.type == "rating")
 end
 
 local function copy(action, payload)

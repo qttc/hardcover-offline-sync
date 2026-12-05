@@ -56,9 +56,9 @@ end
 function Plan:savePlanItem(item)
   local stmt = self.prepared([[
     INSERT OR REPLACE INTO plan_item(book_id, state, candidates, suggest_status, suggest_reason, suggest_params,
-      status, started_at, finished_at, rating, daily, decided_at, remote)
+      status, started_at, finished_at, rating, daily, decided_at, remote, volume_of)
     VALUES(:book_id, :state, :candidates, :suggest_status, :suggest_reason, :suggest_params,
-      :status, :started_at, :finished_at, :rating, :daily, :decided_at, :remote)
+      :status, :started_at, :finished_at, :rating, :daily, :decided_at, :remote, :volume_of)
   ]])
   local values = {}
   for k, v in pairs(item) do

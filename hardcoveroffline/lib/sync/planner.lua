@@ -177,10 +177,14 @@ end
 -- On a conflict card the user overrides the shelf they saw; an empty one ({}) is a book removed on the website,
 -- and the changed payload puts its already sent status back in the queue.
 -- volume_of: the book is a volume of another local book; it takes that book's edition and joins its group.
--- Returns the other book's active link.
+-- false: the user said the books are not volumes, the book leaves its group. Returns the other book's active link,
+-- nil when it is on another Hardcover book (an answer kept on the card from an earlier pick).
 function Planner:volumeOf(book_id, decision)
   local link = decision.link or {}
   local other = link.volume_of and self.store:activeLink(link.volume_of)
+  if other and other.hc_book_id ~= link.hc_book_id then
+    other = nil
+  end
   if other and other.hc_edition_id then
     link.hc_edition_id, link.edition_pages = other.hc_edition_id, other.edition_pages
   end
@@ -203,6 +207,8 @@ function Planner:decide(book_id, decision)
     end
     if link and other then
       self.store:joinVolumeGroup(book_id, decision.link.volume_of)
+    elseif link and decision.link and decision.link.volume_of == false then
+      self.store:leaveVolumeGroup(book_id)
     end
     item.status, item.rating, item.daily = decision.status, decision.rating, decision.daily
     item.started_at, item.finished_at = decision.started_at, decision.finished_at

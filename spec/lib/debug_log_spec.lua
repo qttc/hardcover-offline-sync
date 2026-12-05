@@ -44,6 +44,19 @@ describe("debug_log", function()
     assert.truthy(text:find("<path>", 1, true))
   end)
 
+  it("cuts a path with spaces or another script to the end of the line, keeps a Lua file and line", function()
+    Log.event("error", { message = "/mnt/ext1/Books/Rothfuss/Wise Man's Fear.epub: bad\n"
+      .. "open failed: /mnt/ext1/Книги/Ротфусс/Имя ветра.fb2 not found\nfile:///mnt/ext1/Books/Dune.epub\n"
+      .. "C:\\Books\\Name of the Wind.epub gone\n"
+      .. "/mnt/ext1/applications/koreader/plugins/hardcoveroffline.koplugin/main.lua:42: attempt to index nil" })
+    local text = read(Log.path())
+    for _, leak in ipairs({ "Man", "Fear", "Книги", "ветра", "found", "Dune", "Wind", "gone", "koplugin" }) do
+      assert.is_nil(text:find(leak, 1, true), leak)
+    end
+    assert.truthy(text:find("open failed: <path>", 1, true))
+    assert.truthy(text:find("main.lua:42: attempt to index nil", 1, true))
+  end)
+
   it("cuts a message to 200 characters on one line", function()
     Log.event("error", { message = ("x "):rep(300) .. "\nsecond line" })
     local text = read(Log.path())

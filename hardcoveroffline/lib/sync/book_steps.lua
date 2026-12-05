@@ -16,8 +16,8 @@ local function isoTime(ts)
   return ts and os.date("!%Y-%m-%dT%H:%M:%SZ", ts)
 end
 
--- Only the latest status goes out; earlier ones were overtaken locally. In a volume group the later volume's
--- status, read dates and rating win, and a day read in two volumes goes out once.
+-- Only the latest status goes out; earlier ones were overtaken locally. In a volume group only the lead's status
+-- and rating go out, the later volume's read dates win, and a day read in two volumes goes out once.
 function Steps:groupActions(book, actions, view)
   local groups = { days = {}, journal = {} }
   for _, action in ipairs(actions) do
@@ -26,6 +26,8 @@ function Steps:groupActions(book, actions, view)
       table.insert(groups.days, action)
     elseif action.type == "quote" or action.type == "note" then
       table.insert(groups.journal, action)
+    elseif Volumes.overruled(view, action) then
+      self:skip(book, action)
     else
       if groups[action.type] and (action.type == "status" or view) then
         self:skip(book, groups[action.type])
@@ -44,12 +46,15 @@ function Steps:groupActions(book, actions, view)
 end
 
 -- The pending actions of every volume the run may send, in reading order; each volume is then done for the run.
+-- A volume held by Recovery waits for the next run, and so do the volumes after it: their days would put the
+-- group's progress past the held volume's days.
 function Steps:volumeActions(view)
-  local actions = {}
+  local actions, waiting = {}, false
   for _, member in ipairs(view.members) do
+    waiting = waiting or self.held[member.book_id] == true
     if self.sendable[member.book_id] then
       self.handled[member.book_id] = true
-      for _, action in ipairs(self.store:pendingActions(member.book_id)) do
+      for _, action in ipairs(waiting and {} or self.store:pendingActions(member.book_id)) do
         table.insert(actions, action)
       end
     end
@@ -57,10 +62,11 @@ function Steps:volumeActions(view)
   return actions
 end
 
--- A Read, DNF or Paused event happened on the last reading day, not on the day the read started.
+-- A Read, DNF or Paused event happened on the last reading day, not on the day the read started; a finish date the
+-- user set wins over both.
 local function statusTime(ctx, status)
   if ENDS_READ[status.payload.status_id] then
-    return ctx.last_ts or ctx.finished_ts or status.occurred_at
+    return ctx.finished_ts or ctx.last_ts or status.occurred_at
   end
   return ctx.started_ts or status.occurred_at
 end

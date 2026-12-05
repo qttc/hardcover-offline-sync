@@ -167,7 +167,7 @@ function Engine:sendAll()
   self.total = self.store:pendingCount()
   Log.event("sync_start", { run_id = self.run_id, pending = self.total })
   local books = self.store:pendingBooks()
-  self.sendable, self.handled = {}, {}
+  self.sendable, self.handled, self.held = {}, {}, held
   for _, book in ipairs(books) do
     self.sendable[book.id] = true
   end

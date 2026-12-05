@@ -4,6 +4,8 @@ local _ = require("hardcoveroffline/lib/l10n")
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
 
 local STATUS = HARDCOVER.STATUS
+-- plan_item.volume_of for «No» in the volumes dialog: the book leaves any volume group (draft.volume_of = false).
+local NOT_VOLUME = 0
 
 -- What the user chose on a book card so far: read from plan_item and the active link, written back on every tap.
 local CardDraft = {
@@ -114,10 +116,15 @@ end
 function CardDraft.load(store, book)
   local item = store:planItem(book.id) or { book_id = book.id }
   local link = currentMatch(store, book.id, item)
+  local volume_of = item.volume_of
+  if volume_of == NOT_VOLUME then
+    volume_of = false
+  end
   return { item = item, status = item.status or item.suggest_status, started_at = item.started_at,
     finished_at = item.finished_at, rating = item.rating, link = link,
     linked = store:activeLink(book.id) and link and copy(link) or nil,
-    daily = (item.daily == nil and book.md5 ~= nil) or item.daily == 1, add_dates = true }
+    daily = (item.daily == nil and book.md5 ~= nil) or item.daily == 1, add_dates = true,
+    volume_of = volume_of }
 end
 
 -- The «Another book» list: the active link first, then the other candidates.
@@ -140,6 +147,7 @@ function CardDraft.save(store, draft)
   local item = draft.item
   item.status, item.started_at, item.finished_at = draft.status, draft.started_at, draft.finished_at
   item.rating, item.daily = draft.rating, draft.daily
+  item.volume_of = draft.volume_of == false and NOT_VOLUME or draft.volume_of
   store:savePlanItem(item)
 end
 
@@ -166,6 +174,17 @@ function CardDraft.setMatch(draft, candidate, method)
     return
   end
   draft.link = candidate.is_linked and draft.linked and copy(draft.linked) or matchOf(candidate, method)
+end
+
+-- A finish before the start is refused: false, and the draft keeps its dates.
+function CardDraft.setDate(draft, field, ts)
+  local started_at = field == "started_at" and ts or draft.started_at
+  local finished_at = field == "finished_at" and ts or draft.finished_at
+  if draft.status == STATUS.FINISHED and started_at and finished_at and finished_at < started_at then
+    return false
+  end
+  draft[field] = ts
+  return true
 end
 
 -- Keeps a stored value on the 0.5 grid. Zero means no rating.

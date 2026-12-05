@@ -7,11 +7,12 @@ Single source of truth for names shared between core modules (store, sync, sourc
 Core (store, planner, book_steps, sources):
 
 - `store:booksLinkedTo(hc_book_id)` → list of `{ book_id, title, md5 }` with an active link to that Hardcover book.
-- `planner:decide(book_id, decision)`: `decision.link.volume_of = <book_id of another local book>` joins this book to that book's volume group (same Hardcover book and edition). Without `volume_of`, picking a Hardcover book that another local book already uses keeps today's behaviour (both become needs_confirm).
+- `planner:decide(book_id, decision)`: `decision.link.volume_of = <book_id of another local book>` joins this book to that book's volume group (same Hardcover book and edition; a book on another Hardcover book is ignored). `volume_of = false` («No») leaves the group (`store:leaveVolumeGroup`); a member left alone is a book alone again. Without `volume_of`, picking a Hardcover book that another local book already uses keeps today's behaviour (both become needs_confirm).
 - `store:volumeGroup(book_id)` → ordered list of `{ book_id, title, pages, first_day, last_day, first_at, last_at }` (order = first reading day, a volume without days last; `pages` = KOReader page count from statistics, `*_at` = timestamps of the first/last day action), or nil when the book is alone.
 - Core-only helpers: `store:joinVolumeGroup(book_id, volume_of)` (called by `decide`), `store:readingSpan(book_id)` → `{ first_at, last_at }`; `sync/volumes.lua` maps a volume's day/read actions onto the group. The joining book takes the other book's edition.
-- Schema 6 adds `link.volume_group` (book_id of the group key) and `book.pages`; schema 7 groups existing pairs of decided active links on one Hardcover book.
-- A volume group is sent as one read: start = first day of the first volume, finish = last day of the last volume (only when the last volume is finished), day progress = cumulative share over all volumes weighted by KOReader page count, one record per calendar day (a day shared by two volumes keeps its later value).
+- Schema 6 adds `link.volume_group` (book_id of the group key) and `book.pages`; schema 7 groups existing pairs of decided active links on one Hardcover book; schema 8 adds `plan_item.volume_of` (the card's dialog answer until decided, 0 = «No», `draft.volume_of = false`).
+- A volume group's status and rating are its lead's (the last volume by reading order); the other members' status and rating actions are skipped, so an earlier volume marked Read (by hand or by its sidecar) never finishes the book. A volume Recovery holds holds the volumes after it in the run.
+- A volume group is sent as one read: start = first day of the first volume, finish = the last volume's finish date (its last day unless the user set one; only when the last volume is finished), day progress = cumulative share over all volumes weighted by KOReader page count, one record per calendar day (a day shared by two volumes keeps its later value).
 
 UI:
 
@@ -20,7 +21,7 @@ UI:
 
 ## Statuses
 
-`HARDCOVER.STATUS.PAUSED = 4` («Paused», ru «Отложена»: the msgid is added together with the UI that shows it, the l10n test rejects unused keys). Read, DNF and Paused status events are dated with the last reading day, Reading and Want with the first.
+`HARDCOVER.STATUS.PAUSED = 4` («Paused», ru «Отложена»: the msgid is added together with the UI that shows it, the l10n test rejects unused keys). Read, DNF and Paused status events are dated with the finish date the user set, else the last reading day; Reading and Want with the first.
 
 ## Debug journal
 

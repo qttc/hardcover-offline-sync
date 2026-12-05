@@ -17,14 +17,16 @@ local function now()
   return ms or os.clock() * 1000
 end
 
--- Strings are error texts at most: whatever may hide a token or a file path is replaced.
+-- Strings are error texts at most: whatever may hide a token or a file path is replaced. A path may hold spaces
+-- and any script, so everything from its start to the end of the line goes; a Lua source reference keeps its
+-- file name and line, which say where the error is and nothing about the books.
 local function sanitize(value)
   if type(value) == "number" or type(value) == "boolean" then
     return tostring(value)
   end
-  local text = tostring(value):gsub("[%c]", " ")
-  text = text:gsub("eyJ[%w%-_%.]+", "<token>"):gsub("[Bb]earer%s+%S+", "Bearer <token>")
-    :gsub("[%w%-_]*/[%w%-_%./]+", "<path>"):gsub("[%w%-_]+", function(word)
+  local text = tostring(value):gsub("eyJ[%w%-_%.]+", "<token>"):gsub("[Bb]earer%s+%S+", "Bearer <token>")
+    :gsub("%S*[/\\]([%w%-_%.]+%.lua:%d+)", "%1"):gsub("%S*/[^\n]*", "<path>"):gsub("%a:\\[^\n]*", "<path>")
+    :gsub("[%c]", " "):gsub("[%w%-_]+", function(word)
       return #word >= 32 and "<secret>" or word
     end)
   text = text:sub(1, 200)
