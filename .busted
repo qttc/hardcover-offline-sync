@@ -1,0 +1,6 @@
+-- KOReader modules the specs reach (ffi/util) come from the e2e shims.
+return {
+  default = {
+    lpath = "spec/e2e/support/shims/?.lua",
+  },
+}

@@ -2,6 +2,7 @@ local NetworkMgr = require("ui/network/manager")
 local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
 
+local _ = require("hardcover/lib/l10n")
 local HARDCOVER = require("hardcover/lib/constants/hardcover")
 local Recovery = require("hardcover/lib/sync/recovery")
 
@@ -21,7 +22,7 @@ end
 -- Api:query gives nil without an error when offline and { completed = ... } when the subprocess failed.
 local function failure(err)
   if not err or err.completed ~= nil then
-    return "network", "Нет связи"
+    return "network", _("No connection")
   end
   local first = err.errors and err.errors[1]
   local message = type(first) == "table" and first.message or tostring(first)

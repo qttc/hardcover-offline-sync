@@ -1,14 +1,15 @@
+local _ = require("hardcover/lib/l10n")
 local HARDCOVER = require("hardcover/lib/constants/hardcover")
 
 local STATUS = HARDCOVER.STATUS
 
 -- What the user chose on a book card so far: read from plan_item and the active link, written back on every tap.
 local CardDraft = {
-  STATUSES = { { STATUS.TO_READ, "Хочу" }, { STATUS.READING, "Читаю" }, { STATUS.FINISHED, "Прочитано" },
-    { STATUS.DNF, "Брошено" } },
+  STATUSES = { { STATUS.TO_READ, _("To read") }, { STATUS.READING, _("Reading") }, { STATUS.FINISHED, _("Read") },
+    { STATUS.DNF, _("Abandoned") } },
   STATUS_NAME = {},
 }
-for _, s in ipairs(CardDraft.STATUSES) do
+for _i, s in ipairs(CardDraft.STATUSES) do
   CardDraft.STATUS_NAME[s[1]] = s[2]
 end
 
@@ -23,11 +24,29 @@ function CardDraft.formatRating(rating)
   return rating and (tostring(rating):gsub("%.0$", ""):gsub("%.", ",")) or "–"
 end
 
+function CardDraft.formatPages(pages)
+  return _.plural(pages, "%1 page", "%1 pages")
+end
+
+-- Rows of the book and edition pickers on the card.
+function CardDraft.candidateItem(candidate)
+  return { text = candidate.title .. (candidate.release_year and " (" .. candidate.release_year .. ")" or "")
+    .. (candidate.authors and candidate.authors ~= "" and " – " .. candidate.authors or ""),
+    mandatory = candidate.edition_pages and CardDraft.formatPages(candidate.edition_pages) }
+end
+
+function CardDraft.editionItem(edition)
+  local language = edition.language and edition.language.language
+  return { text = (edition.edition_format or edition.filetype or _("Edition")) .. (language and ", " .. language or "")
+    .. (edition.release_year and " · " .. edition.release_year or ""),
+    mandatory = edition.pages and CardDraft.formatPages(edition.pages) or _("no pages") }
+end
+
 function CardDraft.rateable(status)
   return status == STATUS.FINISHED or status == STATUS.DNF
 end
 
--- A title match needs the user's «Это она»; ISBN, Hardcover id and a manual pick do not.
+-- A title match needs the user's «This is it»; ISBN, Hardcover id and a manual pick do not.
 local function matchOf(candidate, method)
   return { hc_book_id = candidate.hc_book_id, hc_edition_id = candidate.hc_edition_id,
     edition_pages = candidate.edition_pages, method = method, confirmed = method ~= "title",
@@ -42,7 +61,7 @@ local function currentMatch(store, book_id, item)
     return candidates[1] and matchOf(candidates[1], candidates[1].method or "title")
   end
   local shown = {}
-  for _, candidate in ipairs(candidates) do
+  for _i, candidate in ipairs(candidates) do
     if candidate.hc_book_id == link.hc_book_id then
       shown = candidate
       break

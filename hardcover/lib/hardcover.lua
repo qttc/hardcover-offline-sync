@@ -1,8 +1,8 @@
 -- Book-level actions of the open document: the local journal of status, rating and quotes.
-local _ = require("gettext")
-
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
+
+local _ = require("hardcover/lib/l10n")
 
 local Hardcover = {}
 Hardcover.__index = Hardcover
@@ -75,7 +75,7 @@ end
 function Hardcover:showJournalDialog(text, raw_page, event_type)
   local link = self.settings:currentLink()
   if not (link and link.confirmed == 1) then
-    UIManager:show(InfoMessage:new { text = _("Сначала привяжите книгу к Hardcover"), icon = "notice-warning",
+    UIManager:show(InfoMessage:new { text = _("Link the book to Hardcover first"), icon = "notice-warning",
       timeout = 2 })
     return
   end
@@ -94,7 +94,7 @@ function Hardcover:showJournalDialog(text, raw_page, event_type)
     privacy_setting_id = tonumber(self.settings:store():meta("privacy")) or 1,
     save_dialog_callback = function(entry)
       if not self:recordJournalEntry(file, entry, pct, edition_pages) then
-        return false, _("Could not be saved")
+        return false, _("Not saved")
       end
       UIManager:nextTick(function() UIManager:close(dialog) end)
       return true, _("Saved, will be sent with the next sync")

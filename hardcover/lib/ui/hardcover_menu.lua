@@ -1,10 +1,10 @@
-local _ = require("gettext")
-
 local ConfirmBox = require("ui/widget/confirmbox")
 local Notification = require("ui/widget/notification")
 local SpinWidget = require("ui/widget/spinwidget")
 local UIManager = require("ui/uimanager")
+local T = require("ffi/util").template
 
+local _ = require("hardcover/lib/l10n")
 local _t = require("hardcover/lib/table_util")
 local Token = require("hardcover/lib/token")
 local User = require("hardcover/lib/user")
@@ -12,12 +12,6 @@ local User = require("hardcover/lib/user")
 local HARDCOVER = require("hardcover/lib/constants/hardcover")
 
 local DEFAULT_STALE_DAYS = 30
-local ACTION_TYPE = { status = "Статус", read = "Даты чтения", day = "День чтения", rating = "Оценка",
-  quote = "Цитата", note = "Заметка" }
-local ACTION_STATE = { pending = "ждёт отправки", sending = "отправляется", sent = "отправлено", failed = "ошибка",
-  skipped = "уже на Hardcover", superseded = "заменено" }
-local PRIVACY = { { "Все", HARDCOVER.PRIVACY.PUBLIC }, { "Подписчики", HARDCOVER.PRIVACY.FOLLOWS },
-  { "Только я", HARDCOVER.PRIVACY.PRIVATE } }
 
 -- ARCHITECTURE §8: items ordered by how often they are used; the screens behind them load on tap.
 local HardcoverMenu = {}
@@ -43,20 +37,20 @@ end
 function HardcoverMenu:items()
   local items = {
     self:syncItem(),
-    { text = _("Мастер"), callback = function() self.plugin:openWizard() end },
+    { text = _("Wizard"), callback = function() self.plugin:openWizard() end },
   }
   local attention = #self:store():attention()
   if attention > 0 then
-    table.insert(items, { text = _("Требует внимания") .. " (" .. attention .. ")",
+    table.insert(items, { text = T(_("Needs attention (%1)"), attention),
       callback = function() self.plugin:openAttention() end })
   end
   if self.ui.document then
-    table.insert(items, { text = _("Эта книга: ") .. (_t.dig(self.ui, "doc_props", "display_title") or ""),
+    table.insert(items, { text = T(_("This book: %1"), _t.dig(self.ui, "doc_props", "display_title") or ""),
       sub_item_table_func = function() return self:bookItems() end })
   end
-  -- Import from the PocketBook library joins «Ещё» in v1.5, on PocketBook devices only.
-  table.insert(items, { text = _("Ещё"), sub_item_table = {
-    { text = _("Настройки"), sub_item_table_func = function() return self:settingsItems() end },
+  -- Import from the PocketBook library joins «More» in v1.5, on PocketBook devices only.
+  table.insert(items, { text = _("More"), sub_item_table = {
+    { text = _("Settings"), sub_item_table_func = function() return self:settingsItems() end },
   } })
   return items
 end
@@ -64,15 +58,15 @@ end
 -- Without a token the journal keeps filling offline; the main action becomes signing in.
 function HardcoverMenu:syncItem()
   if not Token:get() then
-    return { text = _("Войти в Hardcover"), callback = function() require("hardcover/lib/ui/sign_in").show() end }
+    return { text = _("Sign in to Hardcover"), callback = function() require("hardcover/lib/ui/sign_in").show() end }
   end
   local store = self:store()
   if not store:hasSuccessfulRun() then
     local books = require("hardcover/lib/sources/statistics_db"):bookCount()
-    return { text = string.format(_("Первая синхронизация · %d книг"), books),
+    return { text = T(_("First sync · %1"), _.plural(books, "%1 book", "%1 books")),
       callback = function() self.plugin:startSync() end }
   end
-  return { text = _("Синхронизировать"), mandatory = string.format(_("%d записей"), store:pendingCount()),
+  return { text = _("Sync now"), mandatory = _.plural(store:pendingCount(), "%1 record", "%1 records"),
     callback = function() self.plugin:startSync() end }
 end
 
@@ -84,18 +78,18 @@ function HardcoverMenu:bookItems()
   return {
     { text_func = function()
         local link = self.settings:currentLink()
-        return link and _("Привязка: ") .. (link.title or "Hardcover #" .. link.hc_book_id) or _("Привязать книгу")
+        return link and T(_("Linked: %1"), link.title or "Hardcover #" .. link.hc_book_id) or _("Link book")
       end,
       callback = function() self.plugin:openBookCard() end },
-    { text = _("Статус"), sub_item_table_func = function() return self:statusItems() end },
+    { text = _("Status"), sub_item_table_func = function() return self:statusItems() end },
     self:ratingItem(),
-    { text = _("История"), callback = function() self:showHistory() end },
+    { text = _("History"), callback = function() self:showHistory() end },
   }
 end
 
 local function notifySaved(saved)
   UIManager:show(Notification:new {
-    text = saved and _("Сохранено, уйдёт при синхронизации") or _("Не сохранено"),
+    text = saved and _("Saved, will be sent with the next sync") or _("Not saved"),
   })
 end
 
@@ -119,12 +113,12 @@ end
 
 function HardcoverMenu:ratingItem()
   return {
-    text = _("Оценка"),
+    text = _("Rating"),
     keep_menu_open = true,
     callback = function()
       UIManager:show(SpinWidget:new {
         value = 4, value_min = 0.5, value_max = 5, value_step = 0.5, value_hold_step = 1, precision = "%.1f",
-        ok_text = _("Сохранить"), title_text = _("Оценка"),
+        ok_text = _("Save"), title_text = _("Rating"),
         callback = function(spin)
           notifySaved(self.hardcover:recordRating(spin.value))
         end,
@@ -135,6 +129,10 @@ end
 
 local function historyItem(action)
   local CardDraft = require("hardcover/lib/ui/card_draft")
+  local ACTION_TYPE = { status = _("Status"), read = _("Reading dates"), day = _("Reading day"),
+    rating = _("Rating"), quote = _("Quote"), note = _("Note") }
+  local ACTION_STATE = { pending = _("waiting to send"), sending = _("sending"), sent = _("sent"),
+    failed = _("error"), skipped = _("already on Hardcover"), superseded = _("replaced") }
   local payload = action.payload or {}
   local detail = CardDraft.STATUS_NAME[payload.status_id] or payload.rating and CardDraft.formatRating(payload.rating)
     or payload.pct and math.floor(payload.pct * 100 + 0.5) .. "%" or payload.entry
@@ -149,18 +147,18 @@ function HardcoverMenu:showHistory()
     return
   end
   local actions = self:store():bookActions(book_id)
-  UIManager:show(require("hardcover/lib/ui/page").list { title = _("История"),
-    subtitle = string.format(_("%d записей"), #actions), items = _t.map(actions, historyItem) })
+  UIManager:show(require("hardcover/lib/ui/page").list { title = _("History"),
+    subtitle = _.plural(#actions, "%1 record", "%1 records"), items = _t.map(actions, historyItem) })
 end
 
 function HardcoverMenu:accountItem()
   return {
-    text = _("Аккаунт: ") .. (User:name() or _("вход выполнен")),
+    text = T(_("Account: %1"), User:name() or _("signed in")),
     keep_menu_open = true,
     callback = function(menu_instance)
       UIManager:show(ConfirmBox:new {
-        text = _("Выйти из Hardcover? Журнал на устройстве сохранится и уйдёт после нового входа."),
-        ok_text = _("Выйти"),
+        text = _("Sign out of Hardcover? The journal on the device stays and will be sent after you sign in again."),
+        ok_text = _("Sign out"),
         ok_callback = function()
           Token:signOut()
           menu_instance:updateItems()
@@ -174,12 +172,12 @@ end
 function HardcoverMenu:settingsItems()
   local store = self:store()
   local items = {
-    { text = _("Принимать совпадения по ISBN без просмотра"),
+    { text = _("Accept ISBN matches without review"),
       checked_func = function() return store:meta("isbn_auto_accept") == "1" end,
       callback = function() store:meta("isbn_auto_accept", store:meta("isbn_auto_accept") == "1" and 0 or 1) end },
     self:staleDaysItem(),
-    { text = _("Видимость на Hardcover"), sub_item_table_func = function() return self:privacyItems() end },
-    { text = _("Спрашивать подтверждение смены статуса"),
+    { text = _("Visibility on Hardcover"), sub_item_table_func = function() return self:privacyItems() end },
+    { text = _("Confirm status changes"),
       checked_func = function() return self.settings:menuConfirm() end,
       callback = function() self.settings:setMenuConfirm(not self.settings:menuConfirm()) end },
   }
@@ -195,12 +193,12 @@ function HardcoverMenu:staleDaysItem()
     return tonumber(store:meta("stale_days")) or DEFAULT_STALE_DAYS
   end
   return {
-    text_func = function() return _("Брошена, если не открывалась дней: ") .. staleDays() end,
+    text_func = function() return T(_("Abandoned threshold: %1"), _.plural(staleDays(), "%1 day", "%1 days")) end,
     keep_menu_open = true,
     callback = function(menu_instance)
       UIManager:show(SpinWidget:new {
         value = staleDays(), value_min = 7, value_max = 365, value_step = 1, value_hold_step = 30,
-        ok_text = _("Сохранить"), title_text = _("Порог «Брошено», дней"),
+        ok_text = _("Save"), title_text = _("Abandoned threshold, days"),
         callback = function(spin)
           store:meta("stale_days", spin.value)
           menu_instance:updateItems()
@@ -213,7 +211,9 @@ end
 -- Unset means the account default, which the engine asks Hardcover for.
 function HardcoverMenu:privacyItems()
   local store = self:store()
-  return _t.map(PRIVACY, function(privacy)
+  local privacy_levels = { { _("Public"), HARDCOVER.PRIVACY.PUBLIC }, { _("Followers"), HARDCOVER.PRIVACY.FOLLOWS },
+    { _("Private"), HARDCOVER.PRIVACY.PRIVATE } }
+  return _t.map(privacy_levels, function(privacy)
     return { text = privacy[1], radio = true,
       checked_func = function() return tonumber(store:meta("privacy")) == privacy[2] end,
       callback = function() store:meta("privacy", privacy[2]) end }

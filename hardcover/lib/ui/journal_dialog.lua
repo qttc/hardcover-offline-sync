@@ -11,7 +11,9 @@ local SpinWidget = require("ui/widget/spinwidget")
 local TextWidget = require("ui/widget/textwidget")
 local ToggleSwitch = require("ui/widget/toggleswitch")
 local UIManager = require("ui/uimanager")
-local _ = require("gettext")
+local T = require("ffi/util").template
+
+local _ = require("hardcover/lib/l10n")
 
 local JOURNAL_NOTE = "note"
 local JOURNAL_QUOTE = "quote"
@@ -19,11 +21,11 @@ local JOURNAL_QUOTE = "quote"
 local JournalDialog = InputDialog:extend {
   allow_newline = true,
   results = {},
-  title = "Create journal entry",
+  title = _("New journal entry"),
   padding = 10,
 
   event_type = JOURNAL_NOTE,
-  pages = _("???"),
+  pages = "???",
   page = nil,
   edition_id = nil,
   tags = {},
@@ -90,12 +92,12 @@ end
 
 function JournalDialog:privacyRow()
   local privacy_label = TextWidget:new {
-    text = "Privacy: ",
+    text = _("Privacy:") .. " ",
     face = Font:getFace("cfont", 16)
   }
   local privacy_switch = ToggleSwitch:new {
     width = self.width - 40 - privacy_label:getWidth(),
-    toggle = { _("Public"), _("Follows"), _("Private") },
+    toggle = { _("Public"), _("Followers"), _("Private") },
     values = { 1, 2, 3 },
     alternate = false,
     config = self,
@@ -120,7 +122,7 @@ function JournalDialog:tagField(tags, hint)
 end
 
 function JournalDialog:pageText()
-  return _("page " .. self.page .. " of " .. self.pages)
+  return T(_("page %1 of %2"), self.page, self.pages)
 end
 
 function JournalDialog:pageRow()

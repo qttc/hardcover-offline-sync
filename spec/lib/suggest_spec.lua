@@ -21,14 +21,14 @@ describe("Suggest", function()
       assert.are.equal(STATUS.FINISHED, result.status)
       assert.are.equal(ago(20), result.started_at)
       assert.are.equal(ago(10), result.finished_at)
-      assert.are.equal("Отмечена прочитанной в KOReader", result.reason)
+      assert.are.equal("Marked as read in KOReader", result.reason)
     end)
 
     it("suggests Read at 95% even without a status", function()
       local result = suggest({ status = "reading" }, { pct = 0.95, last_at = ago(1) })
 
       assert.are.equal(STATUS.FINISHED, result.status)
-      assert.are.equal("Прочитано 95%", result.reason)
+      assert.are.equal("Read 95%", result.reason)
     end)
 
     it("suggests DNF for a book marked abandoned", function()
@@ -41,21 +41,21 @@ describe("Suggest", function()
       local result = suggest({}, { pct = 0.4, last_at = ago(45) })
 
       assert.are.equal(STATUS.DNF, result.status)
-      assert.are.equal("Прочитано 40%, не открывалась 45 дн.", result.reason)
+      assert.are.equal("Read 40%, not opened for 45 days", result.reason)
     end)
 
     it("suggests Reading when opened within 30 days", function()
       local result = suggest({ last_open = ago(3) }, { pct = 0.4, last_at = ago(30) })
 
       assert.are.equal(STATUS.READING, result.status)
-      assert.are.equal("Прочитано 40%, открывалась 3 дн. назад", result.reason)
+      assert.are.equal("Read 40%, opened 3 days ago", result.reason)
     end)
 
     it("skips a barely started book not opened for long", function()
       local result = suggest({}, { pct = 0.04, last_at = ago(31) })
 
       assert.is_nil(result.status)
-      assert.are.equal("Прочитано меньше 5%", result.reason)
+      assert.are.equal("Read less than 5%", result.reason)
     end)
 
     it("uses the given stale threshold", function()

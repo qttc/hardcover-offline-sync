@@ -1,3 +1,6 @@
+local T = require("ffi/util").template
+local _ = require("hardcover/lib/l10n")
+
 local HARDCOVER = require("hardcover/lib/constants/hardcover")
 
 local STATUS = HARDCOVER.STATUS
@@ -11,6 +14,10 @@ local function percent(pct)
   return math.floor(pct * 100 + 0.5) .. "%"
 end
 
+local function days(n)
+  return _.plural(n, "%1 day", "%1 days")
+end
+
 local function daysSince(ts, now)
   return math.floor((now - ts) / DAY)
 end
@@ -22,41 +29,41 @@ local function koreaderStatus(book, stats, now, stale_days)
   local last_seen = math.max(book.last_open or 0, stats.last_at or 0)
   local idle = daysSince(last_seen, now)
   if book.status == "complete" or pct >= FINISHED_PCT then
-    local reason = book.status == "complete" and "Отмечена прочитанной в KOReader" or "Прочитано " .. percent(pct)
+    local reason = book.status == "complete" and _("Marked as read in KOReader") or T(_("Read %1"), percent(pct))
     return { status = STATUS.FINISHED, reason = reason, started_at = stats.first_at, finished_at = stats.last_at }
   end
   if book.status == "abandoned" then
-    return { status = STATUS.DNF, reason = "Отмечена брошенной в KOReader", started_at = stats.first_at }
+    return { status = STATUS.DNF, reason = _("Marked as abandoned in KOReader"), started_at = stats.first_at }
   end
   if idle <= stale_days then
-    return { status = STATUS.READING, reason = "Прочитано " .. percent(pct) .. ", открывалась "
-      .. idle .. " дн. назад", started_at = stats.first_at }
+    return { status = STATUS.READING, reason = T(_("Read %1, opened %2 ago"), percent(pct), days(idle)),
+      started_at = stats.first_at }
   end
   if pct >= STARTED_PCT then
-    return { status = STATUS.DNF, reason = "Прочитано " .. percent(pct) .. ", не открывалась "
-      .. idle .. " дн.", started_at = stats.first_at }
+    return { status = STATUS.DNF, reason = T(_("Read %1, not opened for %2"), percent(pct), days(idle)),
+      started_at = stats.first_at }
   end
-  return { reason = "Прочитано меньше " .. percent(STARTED_PCT) }
+  return { reason = T(_("Read less than %1"), percent(STARTED_PCT)) }
 end
 
 -- book.pb: row of explorer-3.db { completed, completed_ts, cpage, npage, opentime }
 local function pocketbookStatus(pb, now, stale_days)
   if pb.completed == 1 then
-    return { status = STATUS.FINISHED, reason = "Отмечена прочитанной в PocketBook", finished_at = pb.completed_ts }
+    return { status = STATUS.FINISHED, reason = _("Marked as read in PocketBook"), finished_at = pb.completed_ts }
   end
   if not pb.opentime then
-    return { status = STATUS.TO_READ, reason = "Не открывалась в PocketBook" }
+    return { status = STATUS.TO_READ, reason = _("Never opened in PocketBook") }
   end
   local pct = (pb.npage or 0) > 0 and pb.cpage / pb.npage or 0
   if pct >= FINISHED_PCT then
-    return { status = STATUS.FINISHED, reason = "Прочитано " .. percent(pct) .. " в PocketBook",
+    return { status = STATUS.FINISHED, reason = T(_("Read %1 in PocketBook"), percent(pct)),
       finished_at = pb.opentime }
   end
   local idle = daysSince(pb.opentime, now)
   if idle > stale_days then
-    return { status = STATUS.DNF, reason = "Прочитано " .. percent(pct) .. ", не открывалась " .. idle .. " дн." }
+    return { status = STATUS.DNF, reason = T(_("Read %1, not opened for %2"), percent(pct), days(idle)) }
   end
-  return { status = STATUS.READING, reason = "Прочитано " .. percent(pct) .. " в PocketBook" }
+  return { status = STATUS.READING, reason = T(_("Read %1 in PocketBook"), percent(pct)) }
 end
 
 -- Returns { status = Hardcover status id or nil for skip, reason, started_at, finished_at }.

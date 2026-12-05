@@ -1,3 +1,4 @@
+local _ = require("hardcover/lib/l10n")
 local HARDCOVER = require("hardcover/lib/constants/hardcover")
 local KoreaderSource = require("hardcover/lib/sources/koreader")
 local PageMapper = require("hardcover/lib/page_mapper")
@@ -10,7 +11,7 @@ local UNDECIDED = { new = true, matched = true, unlinked = true, needs_confirm =
 local REVIEW = { new = true, matched = true, needs_confirm = true }
 
 local Planner = {
-  DUPLICATE_REASON = "Две книги привязаны к одной на Hardcover",
+  DUPLICATE_REASON = _("Two books are linked to the same Hardcover book"),
 }
 Planner.__index = Planner
 

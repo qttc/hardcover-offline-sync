@@ -1,4 +1,3 @@
-local _ = require("gettext")
 local DataStorage = require("datastorage")
 local Dispatcher = require("dispatcher")
 local logger = require("logger")
@@ -10,6 +9,7 @@ local UIManager = require("ui/uimanager")
 local InfoMessage = require("ui/widget/infomessage")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 
+local _ = require("hardcover/lib/l10n")
 local _t = require("hardcover/lib/table_util")
 local Api = require("hardcover/lib/hardcover_api")
 local AutoWifi = require("hardcover/lib/auto_wifi")
@@ -65,7 +65,7 @@ function HardcoverApp:init()
   self.ui.menu:registerToMainMenu(self)
 end
 
--- An invalid token is forgotten once: the menu offers «Войти в Hardcover» again, the journal keeps working.
+-- An invalid token is forgotten once: the menu offers «Sign in to Hardcover» again, the journal keeps working.
 function HardcoverApp:onApiError(err)
   local message = type(err) == "table" and err.message or tostring(err)
   local invalid = _t.dig(err, "extensions", "code") == HARDCOVER.ERROR.JWT or message:find("JWT", 1, true)
@@ -73,7 +73,7 @@ function HardcoverApp:onApiError(err)
   if invalid and Token:saved() then
     Token:forget()
     UIManager:show(InfoMessage:new {
-      text = _("Токен Hardcover недействителен. Войдите заново: Hardcover → Войти в Hardcover."),
+      text = _("The Hardcover token is no longer valid. Sign in again: Hardcover → Sign in to Hardcover."),
       icon = "notice-warning",
     })
   end

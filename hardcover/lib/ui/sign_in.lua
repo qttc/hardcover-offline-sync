@@ -1,4 +1,3 @@
-local _ = require("gettext")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
 local Font = require("ui/font")
@@ -12,6 +11,7 @@ local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
 local T = require("ffi/util").template
 
+local _ = require("hardcover/lib/l10n")
 local Api = require("hardcover/lib/hardcover_api")
 local AutoWifi = require("hardcover/lib/auto_wifi")
 local OAuth = require("hardcover/lib/oauth")
@@ -21,8 +21,7 @@ local User = require("hardcover/lib/user")
 
 local Screen = Device.screen
 
-local HINT = _("Token: hardcover.app/account/api. You can also put a hardcover_token.txt file with the token "
-  .. "into koreader/settings, the plugin picks it up by itself.")
+local HINT = _("Token: hardcover.app/account/api. You can also put a hardcover_token.txt file with the token into koreader/settings, the plugin picks it up by itself.")
 local FAILURE = {
   expired = _("The code has expired. Start signing in again."),
   denied = _("Sign-in was declined on Hardcover."),

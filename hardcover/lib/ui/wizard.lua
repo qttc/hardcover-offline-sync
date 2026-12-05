@@ -1,6 +1,8 @@
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
+local T = require("ffi/util").template
 
+local _ = require("hardcover/lib/l10n")
 local HARDCOVER = require("hardcover/lib/constants/hardcover")
 local BookCard = require("hardcover/lib/ui/book_card")
 local CardDraft = require("hardcover/lib/ui/card_draft")
@@ -19,7 +21,7 @@ end
 -- Rows are plan items joined with their book; the card and the matcher address a book by id.
 local function reviewBooks(store)
   local books = store:reviewItems()
-  for _, book in ipairs(books) do
+  for _i, book in ipairs(books) do
     book.id = book.book_id
   end
   return books
@@ -27,10 +29,10 @@ end
 
 local function onlyIds(books, ids)
   local wanted, result = {}, {}
-  for _, id in ipairs(ids) do
+  for _i, id in ipairs(ids) do
     wanted[id] = true
   end
-  for _, book in ipairs(books) do
+  for _i, book in ipairs(books) do
     if wanted[book.id] then
       table.insert(result, book)
     end
@@ -42,12 +44,12 @@ end
 -- With on_nothing_new the wizard is the first step of a sync: it shows only new books and hands over to the
 -- sending when there are none.
 function Wizard:show(on_nothing_new)
-  local info = InfoMessage:new { text = "Ищем совпадения на Hardcover…" }
+  local info = InfoMessage:new { text = _("Looking for matches on Hardcover…") }
   UIManager:show(info)
   UIManager:forceRePaint()
   self.planner:build()
   local new_ids = {}
-  for _, book in ipairs(reviewBooks(self.store)) do
+  for _i, book in ipairs(reviewBooks(self.store)) do
     if book.state == "new" then
       table.insert(new_ids, book.id)
     end
@@ -66,7 +68,7 @@ function Wizard:show(on_nothing_new)
   elseif on_nothing_new then
     on_nothing_new()
   else
-    UIManager:show(InfoMessage:new { text = "Новых книг нет: всё уже разобрано." })
+    UIManager:show(InfoMessage:new { text = _("No new books: everything is sorted out.") })
   end
 end
 
@@ -100,7 +102,7 @@ end
 
 function Wizard:startCounts()
   local counts = { status = {}, method = {} }
-  for _, book in ipairs(self.books) do
+  for _i, book in ipairs(self.books) do
     local draft = CardDraft.load(self.store, book)
     local status, method = draft.status or 0, draft.link and draft.link.method or "none"
     counts.status[status] = (counts.status[status] or 0) + 1
@@ -113,23 +115,23 @@ function Wizard:showStart()
   local width, counts = Page.contentWidth(), self:startCounts()
   local function count(t, key) return t[key] or 0 end
   local body = {
-    Page.paragraph(#self.books .. " книг с историей чтения в KOReader", width, "tfont", true),
-    Page.paragraph("Пройдём по каждой: совпадение на Hardcover, статус, даты, оценка. "
-      .. "В конце всё уйдёт одной пачкой.", width),
-    Page.paragraph(string.format("Прочитано: %d\nБрошено: %d\nЧитаю сейчас: %d", count(counts.status,
-      STATUS.FINISHED), count(counts.status, STATUS.DNF), count(counts.status, STATUS.READING)), width, "cfont"),
-    Page.paragraph(string.format("Совпадение по ISBN: %d\nПривязаны в старом плагине – проверить: %d\n"
-      .. "По названию – нужно подтвердить: %d\nБез совпадения: %d", count(counts.method, "isbn"),
-      count(counts.method, "legacy"), count(counts.method, "title"), count(counts.method, "none")), width, "cfont"),
-    Page.paragraph(string.format("Принято по ISBN без вопросов: %d. Книги, которые на Hardcover уже в том же "
-      .. "состоянии, мастер пропускает.", self.auto_count or 0), width),
+    Page.paragraph(T(_("%1 with reading history in KOReader"), _.plural(#self.books, "%1 book", "%1 books")),
+      width, "tfont", true),
+    Page.paragraph(_("We'll go through each one: match on Hardcover, status, dates, rating. At the end everything goes out in one batch."), width),
+    Page.paragraph(T(_("Read: %1\nAbandoned: %2\nReading now: %3"), count(counts.status, STATUS.FINISHED),
+      count(counts.status, STATUS.DNF), count(counts.status, STATUS.READING)), width, "cfont"),
+    Page.paragraph(T(_("ISBN match: %1\nLinked in the old plugin – check: %2\nBy title – needs confirming: %3\nNo match: %4"),
+      count(counts.method, "isbn"), count(counts.method, "legacy"), count(counts.method, "title"),
+      count(counts.method, "none")), width, "cfont"),
+    Page.paragraph(T(_("Accepted by ISBN without questions: %1. The wizard skips books that are already in the same state on Hardcover."),
+      self.auto_count or 0), width),
   }
-  self:switchTo(Page:new { title = self.first_run and "Первая синхронизация" or "Новые книги", subtitle = "Hardcover",
+  self:switchTo(Page:new { title = self.first_run and _("First sync") or _("New books"), subtitle = "Hardcover",
     body = body,
     close_callback = function() self:close() end,
     buttons = { {
-      { text = "Позже", callback = function() self:close() end },
-      { text = "Начать", callback = function() self:showCard(1) end },
+      { text = _("Later"), callback = function() self:close() end },
+      { text = _("Start"), callback = function() self:showCard(1) end },
     } } })
 end
 
@@ -145,7 +147,7 @@ function Wizard:showCard(i)
   local book = self.books[i]
   self.store:meta(CURSOR, book.id)
   self:switchTo(BookCard:new { store = self.store, matcher = self.matcher, book = book, index = i,
-    total = #self.books, next_text = i == #self.books and "К сводке" or nil,
+    total = #self.books, next_text = i == #self.books and _("To summary") or nil,
     close_callback = function() self:close() end,
     on_prev = function() self:showCard(i - 1) end,
     on_skip = function(card)
@@ -162,9 +164,9 @@ end
 local function summaryLine(draft)
   local state = draft.item.state
   if state == "skipped" then
-    return "пропущена"
+    return _("skipped")
   elseif state ~= "decided" then
-    return "не решено"
+    return _("undecided")
   end
   local dates = CardDraft.formatDate(draft.started_at)
   if draft.status == STATUS.FINISHED then
@@ -185,14 +187,14 @@ function Wizard:summaryItems()
       callback = function() self:showCard(i) end })
   end
   local auto = self.auto_count or 0
-  table.insert(items, 1, { text = "Отправить", bold = true, callback = function() self:send() end,
-    mandatory = string.format("%d книг", ready + auto) })
-  return items, string.format("Книг %d из %d · оценок %d · по ISBN без вопросов %d", ready, #self.books, rated, auto)
+  table.insert(items, 1, { text = _("Send"), bold = true, callback = function() self:send() end,
+    mandatory = _.plural(ready + auto, "%1 book", "%1 books") })
+  return items, T(_("Books %1 of %2 · ratings %3 · by ISBN without questions %4"), ready, #self.books, rated, auto)
 end
 
 function Wizard:showSummary()
   local items, subtitle = self:summaryItems()
-  self:switchTo(Page.list { title = "Сводка", subtitle = subtitle, items = items,
+  self:switchTo(Page.list { title = _("Summary"), subtitle = subtitle, items = items,
     close_callback = function() self.current = nil end })
 end
 

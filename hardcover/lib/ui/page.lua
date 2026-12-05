@@ -14,6 +14,8 @@ local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 
+local _ = require("hardcover/lib/l10n")
+
 local Screen = Device.screen
 
 -- Black text with a face, grey small text without one.
@@ -38,7 +40,7 @@ function Page:init()
   local title_bar = TitleBar:new { width = width, fullscreen = true, with_bottom_line = true, title = self.title,
     subtitle = self.subtitle, close_callback = function() self:onClose() end, show_parent = self }
   local body = VerticalGroup:new { align = "left" }
-  for _, widget in ipairs(self.body) do
+  for _i, widget in ipairs(self.body) do
     table.insert(body, widget)
     table.insert(body, VerticalSpan:new { width = Size.padding.large })
   end
@@ -79,9 +81,9 @@ end
 
 local function askQuery(menu, query, on_search)
   local dialog
-  dialog = InputDialog:new { title = "Поиск на Hardcover", input = query, buttons = { {
-    { text = "Отмена", id = "close", callback = function() UIManager:close(dialog) end },
-    { text = "Искать", is_enter_default = true, callback = function()
+  dialog = InputDialog:new { title = _("Search on Hardcover"), input = query, buttons = { {
+    { text = _("Cancel"), id = "close", callback = function() UIManager:close(dialog) end },
+    { text = _("Search"), is_enter_default = true, callback = function()
       UIManager:close(dialog)
       menu:switchItemTable(nil, on_search(dialog:getInputText()))
     end },
