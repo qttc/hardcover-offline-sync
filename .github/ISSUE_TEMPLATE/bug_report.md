@@ -1,28 +1,28 @@
 ---
 name: Bug report
-about: Create a report to help us improve
+about: Something in Hardcover Offline Sync does not work as expected
 title: ''
-labels: ''
+labels: bug
 assignees: ''
 
 ---
 
-* hardcoverapp.koplugin version:
-* KOReader version:
-* Device:
+**Versions and device**
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+- Plugin version (the release you installed, or `version` in `hardcoveroffline.koplugin/_meta.lua`):
+- KOReader version (Help → About):
+- Device and model (for example PocketBook 634, Kobo Clara BW, Kindle Paperwhite 5, Android):
 
-**`crash.log` (if applicable)**
-`crash.log` is a file that is automatically created when KOReader crashes. It can normally be found in the KOReader directory:
+**What happened**
 
-* `/mnt/private/koreader` for Cervantes
-* `koreader/` directory for Kindle
-* `.adds/koreader/` directory for Kobo
-* `applications/koreader/` directory for Pocketbook
+What you did, what you expected, and what you saw instead. Steps to reproduce if you have them.
 
-Android logs are kept in memory. Please go to [Menu] → Help → Bug Report to save these logs to a file.
+**Debug journal**
 
-Please try to include the relevant sections in your issue description.
-You can upload the whole `crash.log` file (zipped if necessary) on GitHub by dragging and dropping it onto this textbox.
+Settings → Export debug journal writes `hardcoveroffline-debug.log` to the KOReader folder (`applications/koreader/` on PocketBook, `.adds/koreader/` on Kobo, `koreader/` on Kindle). Drag the file into this issue.
+
+The journal has no titles, quotes, tokens or file paths, but it does contain Hardcover book and edition ids. Skim it first if that matters to you.
+
+**`crash.log` (if KOReader crashed)**
+
+`crash.log` is in the same KOReader folder. On Android use Menu → Help → Bug report to save the logs. Attach the relevant part or the whole file (zipped if needed).
