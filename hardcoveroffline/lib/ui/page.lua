@@ -7,6 +7,7 @@ local Geom = require("ui/geometry")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local InputDialog = require("ui/widget/inputdialog")
 local Menu = require("ui/widget/menu")
+local ScrollableContainer = require("ui/widget/container/scrollablecontainer")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TitleBar = require("ui/widget/titlebar")
@@ -28,8 +29,9 @@ end
 -- Fullscreen frame shared by every screen of the wizard and the sync: title bar, body, buttons pinned to the bottom.
 local Page = InputContainer:extend { covers_fullscreen = true }
 
+-- Leaves room for the scroll bar, so the same widgets fit whether the body scrolls or not.
 function Page.contentWidth()
-  return Screen:getWidth() - 2 * Size.padding.large
+  return Screen:getWidth() - 2 * Size.padding.large - ScrollableContainer:getScrollbarWidth()
 end
 
 function Page:init()
@@ -47,9 +49,19 @@ function Page:init()
   end
   local padded = FrameContainer:new { bordersize = 0, padding = Size.padding.large, body }
   self.button_table = ButtonTable:new { width = width, buttons = self.buttons, zero_sep = true, show_parent = self }
-  local filler = height - title_bar:getSize().h - padded:getSize().h - self.button_table:getSize().h
-  self[1] = FrameContainer:new { bordersize = 0, padding = 0, background = Blitbuffer.COLOR_WHITE,
-    VerticalGroup:new { title_bar, padded, VerticalSpan:new { width = math.max(0, filler) }, self.button_table } }
+  -- The buttons stay pinned to the bottom: a body taller than the space left scrolls instead of pushing them off.
+  local room = height - title_bar:getSize().h - self.button_table:getSize().h
+  local column = VerticalGroup:new { title_bar }
+  if padded:getSize().h > room then
+    self.cropping_widget = ScrollableContainer:new { dimen = Geom:new { w = width, h = room }, show_parent = self,
+      padded }
+    table.insert(column, self.cropping_widget)
+  else
+    table.insert(column, padded)
+    table.insert(column, VerticalSpan:new { width = room - padded:getSize().h })
+  end
+  table.insert(column, self.button_table)
+  self[1] = FrameContainer:new { bordersize = 0, padding = 0, background = Blitbuffer.COLOR_WHITE, column }
 end
 
 function Page:onClose()
