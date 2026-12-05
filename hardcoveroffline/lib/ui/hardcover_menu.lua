@@ -28,6 +28,7 @@ end
 function HardcoverMenu:mainMenu()
   return {
     text = "Hardcover",
+    sorting_hint = "tools", -- without a hint KOReader puts the item in the first tab as "NEW: Hardcover"
     sub_item_table_func = function()
       return self:items()
     end,
