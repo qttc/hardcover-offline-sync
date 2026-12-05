@@ -1,3 +1,4 @@
+local Log = require("hardcoveroffline/lib/debug_log")
 local SETTING = require("hardcoveroffline/lib/constants/settings")
 
 local KEY = "token"
@@ -140,6 +141,7 @@ end
 
 -- The local journal stays: only the account goes.
 function Token:forget()
+  Log.event("auth", { step = "signed_out" })
   for _, key in ipairs({ OAUTH, KEY, SETTING.USER_ID, SETTING.USERNAME }) do
     self.settings:updateSetting(key, nil)
   end

@@ -11,6 +11,9 @@ fragment UserBookParts on user_books {
   book_id
   status_id
   edition_id
+  edition {
+    pages
+  }
   privacy_setting_id
   rating
   user_book_reads(order_by: {id: asc}) {

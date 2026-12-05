@@ -23,7 +23,7 @@ end
 
 function StatisticsDb:books()
   return read([[
-    SELECT md5, title, authors, max(last_open) AS last_open FROM book WHERE md5 IS NOT NULL GROUP BY md5
+    SELECT md5, title, authors, max(last_open) AS last_open, max(pages) AS pages FROM book WHERE md5 IS NOT NULL GROUP BY md5
   ]])
 end
 

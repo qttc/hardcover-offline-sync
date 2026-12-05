@@ -8,7 +8,7 @@ local STATUS = HARDCOVER.STATUS
 -- What the user chose on a book card so far: read from plan_item and the active link, written back on every tap.
 local CardDraft = {
   STATUSES = { { STATUS.TO_READ, _("To read") }, { STATUS.READING, _("Reading") }, { STATUS.FINISHED, _("Read") },
-    { STATUS.DNF, _("Abandoned") } },
+    { STATUS.PAUSED, _("Paused") }, { STATUS.DNF, _("Abandoned") } },
   STATUS_NAME = {},
 }
 for _i, s in ipairs(CardDraft.STATUSES) do
@@ -47,7 +47,7 @@ function CardDraft.pageMapping(last_day, edition_pages)
     edition_pages)
 end
 
--- What Hardcover already has, from the plan's shelf read: «Read, rated 5, no dates».
+-- What Hardcover already has, from the plan's shelf read: «Read, rated 5, no dates»; nil when not on the shelf.
 function CardDraft.shelfLine(remote)
   if not (remote and remote.status_id) then
     return nil
@@ -59,7 +59,7 @@ function CardDraft.shelfLine(remote)
   if not remote.has_dates then
     table.insert(parts, _("no dates"))
   end
-  return T(_("On your shelf: %1"), table.concat(parts, ", "))
+  return table.concat(parts, ", ")
 end
 
 -- A book already Read on Hardcover without dates gets them from the journal unless the user opts out.
@@ -72,7 +72,8 @@ function CardDraft.rateable(status)
   return status == STATUS.FINISHED or status == STATUS.DNF
 end
 
--- A title match needs the user's «This is it»; ISBN, Hardcover id and a manual pick do not.
+-- A title match needs the user's confirmation (a pick of it in the book chooser); ISBN, Hardcover id and a manual pick
+-- do not.
 local function matchOf(candidate, method)
   return { hc_book_id = candidate.hc_book_id, hc_edition_id = candidate.hc_edition_id,
     edition_pages = candidate.edition_pages, method = method, confirmed = method ~= "title",
@@ -142,16 +143,32 @@ function CardDraft.save(store, draft)
   store:savePlanItem(item)
 end
 
-function CardDraft.canProceed(draft)
+-- The chooser «Next» opens while the card cannot go on: an unconfirmed match first, then a missing status.
+function CardDraft.missingStep(draft)
   local link = draft.link
-  return draft.status ~= nil and not (link and not link.confirmed)
+  if link and not link.confirmed then
+    return "book"
+  elseif draft.status == nil then
+    return "status"
+  end
 end
 
+function CardDraft.canProceed(draft)
+  return CardDraft.missingStep(draft) == nil
+end
+
+-- Picking the match the card already shows confirms it and keeps its edition.
 function CardDraft.setMatch(draft, candidate, method)
+  draft.volume_of = nil
+  local link = draft.link
+  if link and not link.confirmed and not candidate.is_linked and candidate.hc_book_id == link.hc_book_id then
+    link.confirmed = true
+    return
+  end
   draft.link = candidate.is_linked and draft.linked and copy(draft.linked) or matchOf(candidate, method)
 end
 
--- SpinWidget limits the value already; this keeps a stored value on the 0.5 grid. Zero means no rating.
+-- Keeps a stored value on the 0.5 grid. Zero means no rating.
 function CardDraft.setRating(draft, rating)
   if not rating or rating <= 0 then
     draft.rating = nil
@@ -171,7 +188,7 @@ function CardDraft.decision(draft)
     rating = CardDraft.rateable(status) and draft.rating or nil,
     link = link and { hc_book_id = link.hc_book_id, hc_edition_id = link.hc_edition_id,
       edition_pages = link.edition_pages, method = link.method, confirmed = link.confirmed, title = link.title,
-      edition_label = link.edition } }
+      edition_label = link.edition, volume_of = draft.volume_of } }
 end
 
 return CardDraft

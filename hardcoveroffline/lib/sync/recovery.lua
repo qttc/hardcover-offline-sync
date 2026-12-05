@@ -1,4 +1,6 @@
 local Compare = require("hardcoveroffline/lib/sync/compare")
+local Log = require("hardcoveroffline/lib/debug_log")
+local Volumes = require("hardcoveroffline/lib/sync/volumes")
 
 local JOURNAL = { quote = true, note = true }
 
@@ -14,7 +16,10 @@ function Recovery.settle(store)
   store:transaction(function()
     for _, action in ipairs(store:actionsInState("sending")) do
       local link = store:activeLink(action.book_id)
-      local arrived, remote_id = Compare.onServer(action, link and link.remote_seen, link and link.edition_pages)
+      -- A volume's day is compared as the share of the whole group: that is what was sent.
+      local sent_as = link and Volumes.scale(Volumes.of(store, action.book_id), action) or action
+      local arrived, remote_id = Compare.onServer(sent_as, link and link.remote_seen, link and link.edition_pages)
+      Log.event("recovery", { action_id = action.id, found = arrived })
       if not (link and link.id == action.link_id) then
         store:setActionState(action.id, "superseded")
       elseif arrived then
@@ -46,6 +51,7 @@ function Recovery.journal(engine)
           found = entry
         end
       end
+      Log.event("recovery", { action_id = action.id, found = found ~= nil })
       if found then
         store:markSent(action.id, found.id, action.payload)
       else

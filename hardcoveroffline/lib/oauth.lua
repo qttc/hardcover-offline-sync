@@ -1,5 +1,7 @@
 -- Hardcover OAuth device flow (ARCHITECTURE §8a): a public client, so no secret. Pure request/response handling;
 -- the transport and the clock are fields so tests can swap them.
+local Log = require("hardcoveroffline/lib/debug_log")
+
 local OAuth = {
   CLIENT_ID = "54d2a606-2ded-4977-a76d-3527ccda1f16",
   SCOPES = "read:me:content read:catalog read:library write:library write:reviews",
@@ -54,6 +56,7 @@ end
 -- { user_code, verification_uri_complete, device_code, interval, deadline } or nil, err.
 function OAuth.startDevice()
   local device, err = request("device", { scope = OAuth.SCOPES })
+  Log.event("auth", { step = "device_code", code = err })
   if not device then
     return nil, err
   end
@@ -69,6 +72,7 @@ function OAuth.poll(device)
   end
   local data, err = request("token", { grant_type = DEVICE_GRANT, device_code = device.device_code })
   if data then
+    Log.event("auth", { step = "granted" })
     return tokensFrom(data)
   end
   if err == "slow_down" then
@@ -95,6 +99,7 @@ end
 -- and the next refresh with the old token would revoke the whole chain.
 function OAuth.refresh(refresh_token)
   local data, err = request("token", { grant_type = "refresh_token", refresh_token = refresh_token }, true)
+  Log.event("auth", { step = data and "refresh" or "refresh_failed", code = err })
   if not data then
     return nil, err
   end

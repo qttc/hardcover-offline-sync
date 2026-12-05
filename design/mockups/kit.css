@@ -119,6 +119,24 @@ body.mock { display: flex; gap: 32px; padding: 32px; align-items: flex-start; ju
 .kb { margin-top: auto; border-top: 1px solid var(--ink); display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; padding: 5px 0; }
 .kb span { border: 1px solid var(--g2); border-radius: 3px; text-align: center; font-size: 13px; padding: 7px 0; }
 
+/* ---------- book card: settings-like rows (KOReader smallinfofont 22 → 20px here, item height 50 → 47px) ---------- */
+.titlebar.left h1 { text-align: left; padding-left: var(--s4); }
+.body.flush { padding: 0; gap: 0; }
+.head { padding: var(--s3) var(--s4); border-bottom: 2px solid var(--ink); font-size: 19px; line-height: 1.3; }
+.head-title { font: 700 24px/1.2 "Noto Sans"; margin: 0 0 2px; }
+.head .strong { margin-top: var(--s1); }
+.rows .mi { min-height: 47px; font-size: 19px; gap: var(--s2); cursor: default; }
+.rows .mi[data-act] { cursor: pointer; }
+.rows .mi .l { flex: none; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rows .mi .v { flex: 1; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rows .mi.bold .l { font-weight: 700; }
+.rows .mi.info .l { flex: 1; max-width: none; white-space: normal; }
+.rows .mi .arrow { font-size: 22px; width: 14px; text-align: center; }
+.rows .mi.off { color: var(--g1); }
+.rows .mi.book { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; padding-top: var(--s1); padding-bottom: var(--s1); }
+.rows .mi.book .l { max-width: none; font-weight: 700; }
+.rows .mi.book .v { text-align: left; }
+
 /* ---------- KOReader TouchMenu ---------- */
 .tabs { height: 56px; flex: none; display: grid; grid-template-columns: repeat(6, 1fr); border-bottom: 1px solid var(--ink); }
 .tabs span { display: grid; place-items: center; border-bottom: 4px solid transparent; }

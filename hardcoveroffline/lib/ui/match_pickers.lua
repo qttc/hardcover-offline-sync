@@ -1,5 +1,7 @@
+local ConfirmBox = require("ui/widget/confirmbox")
 local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
+local T = require("ffi/util").template
 
 local _ = require("hardcoveroffline/lib/l10n")
 local CardDraft = require("hardcoveroffline/lib/ui/card_draft")
@@ -21,10 +23,34 @@ local function toItems(list, toItem, on_pick)
   return items
 end
 
+-- Another local book already on this Hardcover book is either a volume of the same book or a wrong match:
+-- only the user can tell. «Yes» joins its volume group.
+local function askVolumes(card)
+  local others = {}
+  for _i, other in ipairs(card.store:booksLinkedTo(card.draft.link.hc_book_id)) do
+    if other.book_id ~= card.book.id then
+      table.insert(others, other)
+    end
+  end
+  if #others == 0 then
+    return card:rebuild()
+  end
+  UIManager:show(ConfirmBox:new {
+    text = _("These are volumes of one book?") .. "\n\n"
+      .. T(_("%1 is also linked to this Hardcover book. Volumes go out as one read."), others[1].title or ""),
+    ok_text = _("Yes"), cancel_text = _("No"),
+    ok_callback = function()
+      card.draft.volume_of = others[1].book_id
+      card:rebuild()
+    end,
+    cancel_callback = function() card:rebuild() end,
+  })
+end
+
 function MatchPickers.pickBook(card)
   local function pick(candidate)
     CardDraft.setMatch(card.draft, candidate, "manual")
-    card:rebuild()
+    askVolumes(card)
   end
   local has_link = card.draft.linked ~= nil
   local function toItem(candidate, index)

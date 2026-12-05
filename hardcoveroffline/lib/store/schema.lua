@@ -65,4 +65,24 @@ return {
   [[
     ALTER TABLE action ADD COLUMN next_payload TEXT;
   ]],
+  -- Volumes: several local files of one Hardcover book go out as one read. link.volume_group is the book_id of
+  -- the group's first member; book.pages is KOReader's page count, the weight of a volume in the combined progress.
+  [[
+    ALTER TABLE link ADD COLUMN volume_group INTEGER;
+    ALTER TABLE book ADD COLUMN pages INTEGER;
+    CREATE INDEX link_volume_group ON link(volume_group, active);
+  ]],
+  -- Two decided books already linked to one Hardcover book are volumes of it (before groups each was sent as the
+  -- whole book): they become one group, keyed by the smaller book id; volumeGroup orders it by reading days.
+  [[
+    UPDATE link SET volume_group = (
+      SELECT min(other.book_id) FROM link other JOIN plan_item ON plan_item.book_id = other.book_id
+      WHERE other.active = 1 AND other.hc_book_id = link.hc_book_id AND plan_item.decided_at IS NOT NULL
+        AND plan_item.status IS NOT NULL)
+    WHERE active = 1 AND volume_group IS NULL AND 1 < (
+      SELECT count(*) FROM link other JOIN plan_item ON plan_item.book_id = other.book_id
+      WHERE other.active = 1 AND other.hc_book_id = link.hc_book_id AND plan_item.decided_at IS NOT NULL
+        AND plan_item.status IS NOT NULL)
+      AND book_id IN (SELECT book_id FROM plan_item WHERE decided_at IS NOT NULL AND status IS NOT NULL);
+  ]],
 }

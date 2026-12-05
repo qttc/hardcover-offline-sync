@@ -5,9 +5,12 @@ local T = require("ffi/util").template
 
 local _ = require("hardcoveroffline/lib/l10n")
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
+local Log = require("hardcoveroffline/lib/debug_log")
 local BookCard = require("hardcoveroffline/lib/ui/book_card")
 local CardDraft = require("hardcoveroffline/lib/ui/card_draft")
+local CardValues = require("hardcoveroffline/lib/ui/card_values")
 local Page = require("hardcoveroffline/lib/ui/page")
+local SettingRow = require("hardcoveroffline/lib/ui/setting_row")
 local SyncProgress = require("hardcoveroffline/lib/ui/sync_progress")
 
 local STATUS = HARDCOVER.STATUS
@@ -50,6 +53,8 @@ end
 -- With on_nothing_new the wizard is the first step of a sync: it shows the books waiting for a card and hands over
 -- to the sending when there are none. Planning and matching ask Hardcover, so they run inside Trapper.
 function Wizard:show(on_nothing_new)
+  self.records = {}
+  Log.event("wizard", { step = "open" })
   Trapper:wrap(function() self:load(on_nothing_new) end)
 end
 
@@ -113,6 +118,8 @@ function Wizard:close()
   if current then
     UIManager:close(current)
   end
+  Log.event("wizard", { step = "close" })
+  Log.event("memory", { kb = math.floor(collectgarbage("count")) })
 end
 
 function Wizard:startCounts()
@@ -161,7 +168,9 @@ end
 function Wizard:showCard(i)
   local book = self.books[i]
   self.store:meta(CURSOR, book.id)
-  self:switchTo(BookCard:new { store = self.store, matcher = self.matcher, book = book, index = i,
+  Log.event("wizard", { step = "card", book_id = book.id, index = i })
+  -- The summary counts the records of the cards seen in this session: reading statistics for every book is slow.
+  self:switchTo(BookCard:new { store = self.store, matcher = self.matcher, book = book, index = i, records = self.records,
     total = #self.books, next_text = i == #self.books and _("To summary") or nil,
     close_callback = function() self:close() end,
     on_prev = function() self:showCard(i - 1) end,
@@ -176,47 +185,38 @@ function Wizard:showCard(i)
     end })
 end
 
-local function summaryLine(draft)
-  local state = draft.item.state
-  if state == "skipped" then
-    return _("skipped")
-  elseif state ~= "decided" then
-    return _("undecided")
-  end
-  local dates = _.date(draft.started_at)
-  if draft.status == STATUS.FINISHED then
-    dates = dates .. "-" .. _.date(draft.finished_at)
-  end
-  return (CardDraft.STATUS_NAME[draft.status] or "") .. " · " .. dates
-    .. (draft.rating and " · " .. _.number(draft.rating) or "")
-end
-
-function Wizard:summaryItems()
-  local items, ready, rated = {}, 0, 0
+function Wizard:summaryRows(width)
+  local rows, ready, rated = {}, 0, 0
   for i, book in ipairs(self.books) do
     local draft = CardDraft.load(self.store, book)
     local decided = draft.item.state == "decided"
     ready = ready + (decided and 1 or 0)
     rated = rated + (decided and draft.rating and 1 or 0)
-    table.insert(items, { text = book.title, mandatory = summaryLine(draft), dim = not decided,
+    table.insert(rows, SettingRow:new { width = width, label = book.title or _("Untitled"), bold = true,
+      detail = CardValues.summaryLine(draft, self.records[book.id]), mark = "chooser",
       callback = function() self:showCard(i) end })
   end
-  local auto = self.auto_count or 0
-  -- One request per journal record plus the shelf entry of each book: the engine's cost, give or take a retry.
-  table.insert(items, 1, { text = _("Hardcover requests, approx."), dim = true, callback = function() end,
-    mandatory = tostring(self.store:pendingCount() + ready + auto) })
-  table.insert(items, 1, { text = _("Send"), bold = true, callback = function() self:send() end,
-    mandatory = _.plural(ready + auto, "%1 book", "%1 books") })
-  return items, T(_("Books %1 of %2 · ratings %3 · by ISBN without questions %4"), ready, #self.books, rated, auto)
+  return rows, ready, rated
 end
 
+-- «Send» is the pinned primary button: as the first list row it was not recognised as an action.
 function Wizard:showSummary()
-  local items, subtitle = self:summaryItems()
-  self:switchTo(Page.list { title = _("Summary"), subtitle = subtitle, items = items,
-    close_callback = function() self.current = nil end })
+  Log.event("wizard", { step = "summary" })
+  local rows, ready, rated = self:summaryRows(Page.fullWidth())
+  local auto = self.auto_count or 0
+  local count = ready + auto
+  self:switchTo(Page:new { title = _("Summary"), title_align = "left", padding = 0, spacing = 0, body = rows,
+    subtitle = T(_("Books %1 of %2 · ratings %3 · by ISBN without questions %4"), ready, #self.books, rated, auto),
+    close_callback = function() self:close() end,
+    buttons = { {
+      { text = _("Back"), callback = function() self:showCard(#self.books) end },
+      { text = T(_("Send %1"), _.plural(count, "%1 book", "%1 books")), enabled = count > 0,
+        callback = function() self:send() end },
+    } } })
 end
 
 function Wizard:send()
+  Log.event("wizard", { step = "send" })
   self.store:meta(CURSOR, "")
   self:close()
   -- The opening plan fed the cards; the send rebuilds it so the engine works from the decisions just made.

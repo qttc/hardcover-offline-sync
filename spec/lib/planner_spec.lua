@@ -13,6 +13,8 @@ local NOW = os.time()
 local function fakeStore()
   local store = { books = {}, links = {}, actions = {}, items = {}, meta_values = {}, updated_links = 0 }
   function store:transaction(fn) fn() end
+  function store:volumeGroup() return nil end
+  function store:readingSpan() return nil end
   function store:meta(key) return self.meta_values[key] end
   function store:book(id) return self.books[id] end
   function store:activeLink(book_id) return self.links[book_id] end

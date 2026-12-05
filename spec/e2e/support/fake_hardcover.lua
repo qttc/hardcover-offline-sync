@@ -66,7 +66,18 @@ local function snapshotUserBook(self, user_book)
   table.sort(reads, function(a, b) return a.id < b.id end)
   local result = copy(user_book)
   result.user_book_reads = reads
+  result.edition = self:editionOf(user_book.book_id, user_book.edition_id)
   return result
+end
+
+-- user_books.edition as the shelf query asks it: { pages }, or nil without an edition.
+function Fake:editionOf(book_id, edition_id)
+  local book = self.catalog[book_id]
+  for _, edition in ipairs(book and book.editions or {}) do
+    if edition.id == edition_id then
+      return { pages = edition.pages }
+    end
+  end
 end
 
 function Fake:userBookByBook(book_id)

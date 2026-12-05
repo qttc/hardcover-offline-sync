@@ -1,10 +1,12 @@
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
 local Compare = require("hardcoveroffline/lib/sync/compare")
 local KoreaderSource = require("hardcoveroffline/lib/sources/koreader")
+local Log = require("hardcoveroffline/lib/debug_log")
+local Reconcile = require("hardcoveroffline/lib/sync/reconcile")
 local Suggest = require("hardcoveroffline/lib/suggest")
 
 local STATUS = HARDCOVER.STATUS
-local UNDECIDED = { new = true, matched = true, unlinked = true, needs_confirm = true }
+local UNDECIDED = Reconcile.UNDECIDED
 local REVIEW = { new = true, matched = true, needs_confirm = true }
 -- KOReader's summary.status → Hardcover status.
 local SIDECAR_STATUS = { reading = STATUS.READING, complete = STATUS.FINISHED, abandoned = STATUS.DNF }
@@ -26,16 +28,10 @@ function Planner:new(o)
   return setmetatable(o or {}, self)
 end
 
--- A conflict waits for the user's choice in decide, a later plan does not clear it.
--- A legacy link never skips its card: the old plugin may have put the book on a wrong Hardcover book.
-local function nextState(item, link, user_book, conflict, waiting_pages)
-  if conflict or item.state == "conflict" then
-    return "conflict"
+for name, fn in pairs(Reconcile) do
+  if type(fn) == "function" then
+    Planner[name] = fn
   end
-  if UNDECIDED[item.state] and link.method ~= "legacy" and user_book and user_book.status_id == item.suggest_status then
-    return "in_sync"
-  end
-  return waiting_pages and "no_pages" or item.state
 end
 
 function Planner.shelfFresh(now)
@@ -57,61 +53,6 @@ function Planner:suggestFor(book, days)
   item.finished_at = item.finished_at or suggestion.finished_at
   self.store:savePlanItem(item)
   return item
-end
-
--- A book off the shelf with no status of its own on the way: what is left (days, rating) would wait for a shelf
--- entry forever, and putting the book back is the user's call, so it goes to attention until decided again. That
--- holds whether the plugin or the website put it there (in_sync, skipped). A book still to decide gets its card
--- instead, one without edition pages is in attention already. A status in flight or due for a retry puts it there.
-local STATUS_ON_THE_WAY = { pending = true, sending = true, failed = true }
-
-function Planner:removedFromShelf(item, link, user_book, actions)
-  if user_book or UNDECIDED[item.state] or item.state == "no_pages" or #actions == 0 then
-    return false
-  end
-  for _, action in ipairs(self.store:bookActions(item.book_id)) do
-    if action.type == "status" and action.link_id == link.id and STATUS_ON_THE_WAY[action.state] then
-      return false
-    end
-  end
-  return true
-end
-
-function Planner:reconcileBook(book, link, user_book)
-  local conflict, waiting_pages = false, false
-  local actions = self.store:pendingActions(book.id)
-  for _, action in ipairs(actions) do
-    local covered = action.type == "read" and Compare.readCovered(action, user_book)
-      or action.type ~= "read" and Compare.onServer(action, user_book, link.edition_pages)
-    if covered then
-      self.store:setActionState(action.id, "skipped")
-    elseif Compare.isConflict(action, link, user_book) then
-      conflict = true
-    end
-    waiting_pages = waiting_pages or (action.type == "day" and not link.edition_pages)
-  end
-  self.store:saveRemote(link.id, user_book)
-  local item = self.items[book.id] or self.store:planItem(book.id) or { book_id = book.id, state = "new" }
-  item.state = nextState(item, link, user_book, conflict, waiting_pages)
-  if self:removedFromShelf(item, link, user_book, actions) then
-    item.state, item.suggest_reason = "conflict", Planner.REMOVED_REASON
-  end
-  item.remote = Compare.remoteSummary(user_book)
-  self.store:savePlanItem(item)
-  self.items[book.id] = item
-end
-
--- remote_user_books: answer of findUserBooks for the linked books collected by build.
-function Planner:reconcile(remote_user_books)
-  local by_book = {}
-  for _, user_book in ipairs(remote_user_books) do
-    by_book[user_book.book_id] = user_book
-  end
-  self.store:transaction(function()
-    for _, entry in ipairs(self.links) do
-      self:reconcileBook(entry.book, entry.link, by_book[entry.link.hc_book_id])
-    end
-  end)
 end
 
 -- KOReader v2026.07.1 sends no event when the file browser changes a book's status, so every plan compares the
@@ -153,26 +94,17 @@ function Planner:collect()
   return books
 end
 
--- Two local books on one Hardcover book are how wrong old auto-links surface (ARCHITECTURE §7).
--- A book the user already decided keeps its decision.
-function Planner:flagDuplicates()
-  local count = {}
-  for _, entry in ipairs(self.links) do
-    count[entry.link.hc_book_id] = (count[entry.link.hc_book_id] or 0) + 1
-  end
-  self.store:transaction(function()
-    for _, entry in ipairs(self.links) do
-      local item = self.items[entry.book.id]
-      if count[entry.link.hc_book_id] > 1 and (UNDECIDED[item.state] or item.state == "in_sync") then
-        item.state, item.suggest_reason = "needs_confirm", Planner.DUPLICATE_REASON
-        self.store:savePlanItem(item)
-      end
-    end
-  end)
-end
-
 -- The plan summary, or nil and the error of the shelf request: a plan without the shelf must not be sent.
 function Planner:build()
+  local start = Log.now()
+  local summary, err = self:buildPlan()
+  Log.event("plan_build", { books = summary and summary.books, actions = summary and summary.actions,
+    review = summary and summary.review, attention = summary and summary.attention, ms = Log.since(start),
+    err = err and (type(err) == "table" and "request" or tostring(err)) })
+  return summary, err
+end
+
+function Planner:buildPlan()
   Planner.fresh = nil
   local books = self:collect()
   local summary = { books = #books, review = 0 }
@@ -244,15 +176,33 @@ end
 -- true, or nil and "sent" when the decision would relink a book something was already sent for.
 -- On a conflict card the user overrides the shelf they saw; an empty one ({}) is a book removed on the website,
 -- and the changed payload puts its already sent status back in the queue.
+-- volume_of: the book is a volume of another local book; it takes that book's edition and joins its group.
+-- Returns the other book's active link.
+function Planner:volumeOf(book_id, decision)
+  local link = decision.link or {}
+  local other = link.volume_of and self.store:activeLink(link.volume_of)
+  if other and other.hc_edition_id then
+    link.hc_edition_id, link.edition_pages = other.hc_edition_id, other.edition_pages
+  end
+  Log.event("decide", { book_id = book_id, status = decision.status, hc_book_id = link.hc_book_id,
+    edition_id = link.hc_edition_id, volume_of = link.volume_of, add_dates = decision.add_dates,
+    daily = decision.daily })
+  return other
+end
+
 function Planner:decide(book_id, decision)
   Planner.decisions = Planner.decisions + 1
   local item = self.store:planItem(book_id) or { book_id = book_id }
   local over = item.state == "conflict" and (item.remote or {}) or nil
+  local other = self:volumeOf(book_id, decision)
   local link, err
   self.store:transaction(function()
     link, err = self:applyLink(book_id, decision.link)
     if err then
       return
+    end
+    if link and other then
+      self.store:joinVolumeGroup(book_id, decision.link.volume_of)
     end
     item.status, item.rating, item.daily = decision.status, decision.rating, decision.daily
     item.started_at, item.finished_at = decision.started_at, decision.finished_at

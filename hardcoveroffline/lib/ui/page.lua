@@ -20,18 +20,22 @@ local _ = require("hardcoveroffline/lib/l10n")
 
 local Screen = Device.screen
 
--- Black text with a face, grey small text without one.
+-- Black text in KOReader's menu face: grey small type is unreadable on e-ink.
 local function paragraph(text, width, face, bold)
-  return TextBoxWidget:new { text = text, width = width, bold = bold, face = Font:getFace(face or "x_smallinfofont"),
-    fgcolor = face and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY }
+  return TextBoxWidget:new { text = text, width = width, bold = bold, face = Font:getFace(face or "smallinfofont") }
 end
 
 -- Fullscreen frame shared by every screen of the wizard and the sync: title bar, body, buttons pinned to the bottom.
-local Page = InputContainer:extend { covers_fullscreen = true }
+-- A body of full-width rows sets padding and spacing to 0.
+local Page = InputContainer:extend { covers_fullscreen = true, padding = Size.padding.large, spacing = Size.padding.large }
 
 -- Leaves room for the scroll bar, so the same widgets fit whether the body scrolls or not.
 function Page.contentWidth()
-  return Screen:getWidth() - 2 * Size.padding.large - ScrollableContainer:getScrollbarWidth()
+  return Page.fullWidth() - 2 * Size.padding.large
+end
+
+function Page.fullWidth()
+  return Screen:getWidth() - ScrollableContainer:getScrollbarWidth()
 end
 
 function Page:init()
@@ -41,13 +45,16 @@ function Page:init()
     self.key_events.Close = { { Device.input.group.Back } }
   end
   local title_bar = TitleBar:new { width = width, fullscreen = true, with_bottom_line = true, title = self.title,
-    subtitle = self.subtitle, close_callback = function() self:onClose() end, show_parent = self }
+    subtitle = self.subtitle, subtitle_face = Font:getFace("smallinfofont"), align = self.title_align,
+    close_callback = function() self:onClose() end, show_parent = self }
   local body = VerticalGroup:new { align = "left" }
   for _i, widget in ipairs(self.body) do
     table.insert(body, widget)
-    table.insert(body, VerticalSpan:new { width = Size.padding.large })
+    if self.spacing > 0 then
+      table.insert(body, VerticalSpan:new { width = self.spacing })
+    end
   end
-  local padded = FrameContainer:new { bordersize = 0, padding = Size.padding.large, body }
+  local padded = FrameContainer:new { bordersize = 0, padding = self.padding, body }
   self.button_table = ButtonTable:new { width = width, buttons = self.buttons, zero_sep = true, show_parent = self }
   -- The buttons stay pinned to the bottom: a body taller than the space left scrolls instead of pushing them off.
   local room = height - title_bar:getSize().h - self.button_table:getSize().h
@@ -121,10 +128,13 @@ askQuery = function(menu, query, on_search)
 end
 
 -- Fullscreen list: a tap runs the item's callback with the menu; on_search adds a search row on top
--- (and the title bar icon).
+-- (and the title bar icon). A short list gets fewer, taller rows (Menu sizes its font by rows per page);
+-- a long one keeps the user's rows-per-page setting.
 function Page.list(o)
   local menu
+  local rows = #o.items + (o.on_search and 1 or 0)
   menu = Menu:new { title = o.title, subtitle = o.subtitle, item_table = o.items, is_borderless = true,
+    items_per_page = rows <= 11 and math.max(rows, 6) or nil,
     is_popout = false, covers_fullscreen = true, width = Screen:getWidth(), height = Screen:getHeight(),
     title_bar_left_icon = o.on_search and "appbar.search", close_callback = o.close_callback,
     onLeftButtonTap = function() askQuery(menu, o.query, o.on_search) end,

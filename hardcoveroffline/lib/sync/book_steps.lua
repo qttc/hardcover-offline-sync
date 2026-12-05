@@ -2,6 +2,12 @@ local json = require("json")
 
 local PageMapper = require("hardcoveroffline/lib/page_mapper")
 local Compare = require("hardcoveroffline/lib/sync/compare")
+local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
+local Volumes = require("hardcoveroffline/lib/sync/volumes")
+
+local STATUS = HARDCOVER.STATUS
+-- Statuses that close a read: their event is dated with the last reading day, the others with the first.
+local ENDS_READ = { [STATUS.FINISHED] = true, [STATUS.DNF] = true, [STATUS.PAUSED] = true }
 
 -- ARCHITECTURE §5: what one book sends and in which order. Mixed into the engine, which owns send, sent and skip.
 local Steps = {}
@@ -10,38 +16,70 @@ local function isoTime(ts)
   return ts and os.date("!%Y-%m-%dT%H:%M:%SZ", ts)
 end
 
--- Only the latest status goes out; earlier ones were overtaken locally.
-function Steps:groupActions(book, actions)
+-- Only the latest status goes out; earlier ones were overtaken locally. In a volume group the later volume's
+-- status, read dates and rating win, and a day read in two volumes goes out once.
+function Steps:groupActions(book, actions, view)
   local groups = { days = {}, journal = {} }
   for _, action in ipairs(actions) do
+    action = Volumes.scale(view, action)
     if action.type == "day" then
       table.insert(groups.days, action)
     elseif action.type == "quote" or action.type == "note" then
       table.insert(groups.journal, action)
     else
-      if action.type == "status" and groups.status then
-        self:skip(book, groups.status)
+      if groups[action.type] and (action.type == "status" or view) then
+        self:skip(book, groups[action.type])
       end
       groups[action.type] = action
+    end
+  end
+  if view then
+    local overtaken
+    groups.days, overtaken = Volumes.mergeDays(view, groups.days)
+    for _, day in ipairs(overtaken) do
+      self:skip(book, day)
     end
   end
   return groups
 end
 
+-- The pending actions of every volume the run may send, in reading order; each volume is then done for the run.
+function Steps:volumeActions(view)
+  local actions = {}
+  for _, member in ipairs(view.members) do
+    if self.sendable[member.book_id] then
+      self.handled[member.book_id] = true
+      for _, action in ipairs(self.store:pendingActions(member.book_id)) do
+        table.insert(actions, action)
+      end
+    end
+  end
+  return actions
+end
+
+-- A Read, DNF or Paused event happened on the last reading day, not on the day the read started.
+local function statusTime(ctx, status)
+  if ENDS_READ[status.payload.status_id] then
+    return ctx.last_ts or ctx.finished_ts or status.occurred_at
+  end
+  return ctx.started_ts or status.occurred_at
+end
+
 -- v0: insert_user_book creates a read started today; it comes back in the answer.
 -- A book already on the shelf gets update_user_book by id: an assignment, safe to repeat, no second read.
 -- A book not on the shelf waits for its status: a guessed one would land on Hardcover as the user's choice.
-function Steps:sendShelf(book, ctx, status, first_day)
+function Steps:sendShelf(book, ctx, status)
   if not status then
     return ctx.user_book_id ~= nil
   end
-  local object = { status_id = status.payload.status_id, edition_id = ctx.link.hc_edition_id }
+  -- action_at dates the status event on both paths: UserBookUpdateInput has it too (v0 schema).
+  local object = { status_id = status.payload.status_id, edition_id = ctx.link.hc_edition_id,
+    action_at = isoTime(statusTime(ctx, status)) }
   local user_book
   if ctx.user_book_id then
     user_book = self:send(book, status, "updateUserBook", ctx.user_book_id, object)
   else
     object.book_id, object.privacy_setting_id = ctx.link.hc_book_id, self:privacy()
-    object.action_at = isoTime(ctx.started_ts or first_day and first_day.occurred_at or status.occurred_at)
     user_book = self:send(book, status, "insertUserBook", object)
   end
   if not user_book then
@@ -162,13 +200,16 @@ end
 -- Dates come from the wizard decision; a book linked without one starts on its first pending day.
 -- A read on the server that started earlier keeps its date: statistics may begin after the user started the book.
 -- A finish date already on the server stays unless the user overrode it on the conflict card (payload.over).
-function Steps:context(book, groups)
-  local link = self.store:activeLink(book.id)
-  local item = self.store:planItem(book.id) or {}
-  local dates = groups.read and groups.read.payload or item
+-- A volume group goes out under its last volume's link and choices.
+function Steps:context(book, groups, view)
+  local book_id = view and view.lead or book.id
+  local link = self.store:activeLink(book_id)
+  local item = self.store:planItem(book_id) or {}
+  local dates = groups.read and groups.read.payload or view and view.dates or item
   local read = Compare.lastRead(link.remote_seen)
   local first_day = groups.days[1]
-  local started_ts = dates.started_at or first_day and first_day.occurred_at
+  local span = view or self.store:readingSpan(book_id) or {}
+  local started_ts = dates.started_at or span.first_at or first_day and first_day.occurred_at
   local started_at = Compare.isoDate(started_ts)
   local remote_started_at = read and read.started_at
   if remote_started_at and (not started_at or remote_started_at < started_at) then
@@ -181,6 +222,8 @@ function Steps:context(book, groups)
     user_book_id = link.user_book_id,
     read = read,
     started_ts = started_ts,
+    last_ts = span.last_at,
+    finished_ts = dates.finished_at,
     started_at = started_at,
     finished_at = not keep_finish and Compare.isoDate(dates.finished_at) or nil,
     daily = item.daily,
@@ -189,9 +232,11 @@ end
 
 -- §5 order: shelf and status, read dates, days, rating, journal. A failure ends the book, not the run.
 function Steps:sendBook(book)
-  local groups = self:groupActions(book, self.store:pendingActions(book.id))
-  local ctx = self:context(book, groups)
-  return self:sendShelf(book, ctx, groups.status, groups.days[1])
+  local view = Volumes.of(self.store, book.id)
+  local actions = view and self:volumeActions(view) or self.store:pendingActions(book.id)
+  local groups = self:groupActions(book, actions, view)
+  local ctx = self:context(book, groups, view)
+  return self:sendShelf(book, ctx, groups.status)
     and self:sendRead(book, ctx, groups.read, groups.days)
     and self:sendDays(book, ctx, groups.days, ctx.daily)
     and self:sendRating(book, ctx, groups.rating)

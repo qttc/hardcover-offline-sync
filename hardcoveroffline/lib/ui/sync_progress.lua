@@ -128,7 +128,7 @@ local function resultBody(result, width)
   end
   if #lines > 0 then
     table.insert(body, TextBoxWidget:new { text = table.concat(lines, "\n"), width = width,
-      face = Font:getFace("x_smallinfofont"), height = math.floor(Screen:getHeight() / 2),
+      face = Font:getFace("smallinfofont"), height = math.floor(Screen:getHeight() / 2),
       height_overflow_show_ellipsis = true })
   end
   return body

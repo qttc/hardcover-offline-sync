@@ -16,7 +16,7 @@
   <p class="lead">v1, KOReader flow. One book per screen. KOReader data is real (as of 05.12), Hardcover data is illustrative: titles, editions, pages.</p>
   <ol id="nav"></ol>
   <div class="note" id="note"></div>
-  <p class="legend">Buttons on the screen are clickable: status, rating, daily progress, Another book, Edition. The ← → arrows flip screens. <a href="../index.html">All mockups</a></p>
+  <p class="legend">Rows on the card are clickable: they open the choosers; Daily progress toggles in place. The ← → arrows flip screens. <a href="../index.html">All mockups</a></p>
 </aside>
 
 <script src="kit.js"></script>
@@ -43,10 +43,11 @@ const BOOKS = [
     hc: { title: "The Name of the Wind", year: 2007, edition: "No edition selected", pages: 862, method: "linked" },
     wrongLink: "Check the link: this Hardcover book is also linked to another book on the reader.",
     fix: { title: "The Wise Man's Fear, Book 1", year: 2011, edition: "Ebook", pages: 704 },
+    volumes: { index: 1, hc: { title: "The Wise Man's Fear", year: 2011, edition: "Ebook", pages: 1008 } },
     candidates: [
-      ["The Wise Man's Fear, Book 1", "Patrick Rothfuss · 2011", "704 pages", true],
-      ["The Wise Man's Fear", "Patrick Rothfuss · 2011", "1008 pages"],
-      ["The Name of the Wind", "Patrick Rothfuss · 2007", "862 pages"],
+      ["The Name of the Wind", "Patrick Rothfuss · 2007", "862 pages", "Linked"],
+      ["The Wise Man's Fear, Book 1", "Patrick Rothfuss · 2011", "704 pages"],
+      ["The Wise Man's Fear", "Patrick Rothfuss · 2011", "1008 pages", "", "pick-volume"],
     ] },
   { title: "The Wise Man's Fear, vol. 2", author: "Patrick Rothfuss", rating: 4.5,
     read: 1582, pages: 1622, start: "29.11", end: "04.12", days: 6, minutes: 525, last: "04.12",
@@ -55,6 +56,7 @@ const BOOKS = [
   { title: "Bluebeard's Return", author: "Victor Pelevin",
     read: 281, pages: 628, start: "01.10", end: null, days: 15, minutes: 188, last: "25.10",
     suggest: "dnf", why: "Read 45%, not opened for 41 days",
+    shelf: "Reading, no dates",
     hc: { title: "Bluebeard's Return", year: 2025, edition: "Ebook", pages: 320, method: "isbn" } },
   { title: "Gardens of the Moon", author: "Steven Erikson",
     read: 25, pages: 1746, start: "04.12", end: null, days: 2, minutes: 12, last: "05.12",
@@ -99,25 +101,20 @@ function renderStart() {
 
 function renderSummary() {
   const ok = sendable();
-  const days = ok.reduce((sum, b) => sum + (books[BOOKS.indexOf(b)].daily ? b.days : 0), 0);
   const rated = ok.filter(b => books[BOOKS.indexOf(b)].rating).length;
   const auto = isbnAuto ? autoAccepted() : 0;
-  // Summary line as the wizard builds it: status · dates · rating; skipped and undecided books say so.
+  // Summary line as the wizard builds it: status · dates · records; skipped and undecided books say so.
   const rows = BOOKS.map((b, i) => {
     const s = books[i];
-    if (Card.blocked(b, s)) return item(b.title, s.skip ? "skipped" : "undecided", "–", `go:${i + 1}`, "off");
-    const dates = b.start + (s.status === "read" ? "-" + Card.finish(b) : "");
-    const line = [Card.STATUS_NAME[s.status], dates, s.rating ? Kit.num(s.rating) : ""].filter(Boolean).join(" · ");
-    return item(b.title, line, s.daily ? plural(b.days, "day", "days") : "", `go:${i + 1}`);
+    const line = Card.blocked(b, s) ? (s.skip ? "skipped" : "undecided")
+      : [Card.STATUS_NAME[s.status], Card.dates(b, s), s.daily ? Card.records(b.days) : ""].filter(Boolean).join(" · ");
+    return `<div class="mi book" data-act="go:${i + 1}"><span class="l">${b.title}</span><span class="v">${line}</span></div>`;
   }).join("");
-  return titlebar("Summary", `Books ${ok.length} of ${BOOKS.length} · ratings ${rated} · by ISBN without questions ${auto}`) + `
-  <div class="body">
-    <div class="box pad"><div class="kv">
-      <span>Daily progress records</span><b>${days}</b>
-      <span>Hardcover requests, approx.</span><b>${days + ok.length * 3}</b>
-    </div></div>
-    <div class="list">${item("Send", "", plural(ok.length, "book", "books"), "next")}${rows}</div>
-  </div>` + buttons([["Back", "prev"], ["Send", "next", "primary", !ok.length]]);
+  return titlebar("Summary", "", { back: false, left: true }) + `
+  <div class="body flush">
+    <div class="head">Books ${ok.length} of ${BOOKS.length} · ratings ${rated} · by ISBN without questions ${auto}</div>
+    <div class="rows">${rows}</div>
+  </div>` + buttons([["Back", "prev"], [`Send ${plural(ok.length, "book", "books")}`, "next", "primary", !ok.length]]);
 }
 
 const renderSending = () => sending({
@@ -145,18 +142,18 @@ Kit.start({
       "On the device the counts are text lines, the boxes here group them. The ISBN toggle is a setting; the screen count under it has no string in the code yet.",
     ],
     book: [
-      "On top, the book as KOReader sees it: progress, days, time. Below, the match on Hardcover and how it was found.",
-      "A title match has a dashed badge: Next stays locked until This is it or another book is picked.",
-      "v1: a frame with the title instead of a cover. Covers mean extra requests and memory for decoration, they are v2.",
-      "Rating is a field, a tap opens a SpinWidget with a 0.5 step. Half stars are v2.",
-      "A wrong link (The Wise Man's Fear, vol. 1, linked to The Name of the Wind) can be changed here: nothing has been sent for the book yet. Relinking after sending is v2.",
-      "Daily progress sends one record per reading day, with its past date.",
+      "Built like KOReader settings: the book on top in large black type, then one row per decision with its value on the right. A tap on a row opens a full-screen chooser.",
+      "Fonts: title tfont, the rest smallinfofont, all black; rows are KOReader's large item height. No grey small text.",
+      "A title match says check in the Hardcover book row. Next opens that chooser until the match is picked; picking the current match confirms it.",
+      "Without a status Next opens the Status chooser. Skip and Back stay pinned to the bottom, the body scrolls when it does not fit.",
+      "The Wise Man's Fear, vol. 1: wrongly linked to The Name of the Wind. Picking The Wise Man's Fear, already used by vol. 2, asks whether these are volumes of one book; the header then shows Volume 1 of 2.",
+      "On your shelf is an info row, shown only when the book is already on Hardcover (Bluebeard's Return).",
     ],
     ...Card.NOTES,
     summary: [
       "What goes to Hardcover in one batch. A tap on a row returns to the book.",
+      "Send is the pinned primary button with the book count: the old first list row was not recognised as an action.",
       "Unconfirmed and skipped books are not sent and land in Needs attention.",
-      "The box with records and requests is a mockup aid; the code shows only the subtitle and the Send row.",
     ],
     sending: [
       "The engine's screen, the same as a regular sync. 7 books: 60 days and up to 3 requests per book, about 80 requests. At 1 request per second that is a minute and a half.",

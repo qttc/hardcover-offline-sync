@@ -132,11 +132,11 @@ end
 
 function Store:upsertBook(book)
   run([[
-    INSERT INTO book(md5, source, title, authors, isbn, file_path, last_open) VALUES(?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO book(md5, source, title, authors, isbn, file_path, last_open, pages) VALUES(?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(md5) DO UPDATE SET title = excluded.title, authors = excluded.authors,
       isbn = coalesce(excluded.isbn, isbn), file_path = coalesce(excluded.file_path, file_path),
-      last_open = max(coalesce(last_open, 0), coalesce(excluded.last_open, 0))
-  ]], book.md5, book.source or "ko", book.title, book.authors, book.isbn, book.file_path, book.last_open)
+      last_open = max(coalesce(last_open, 0), coalesce(excluded.last_open, 0)), pages = coalesce(excluded.pages, pages)
+  ]], book.md5, book.source or "ko", book.title, book.authors, book.isbn, book.file_path, book.last_open, book.pages)
   return queryRow("SELECT id FROM book WHERE md5 = ?", book.md5).id
 end
 
@@ -236,7 +236,7 @@ end
 -- Actions, plan items, the queue and runs: same connection and helpers, split for size.
 Store.queryRow, Store.queryRows, Store.run, Store.prepared, Store.encode, Store.bool, Store.JSON_FIELDS =
   queryRow, queryRows, run, prepared, encode, bool, JSON_FIELDS
-for _, part in ipairs({ "actions", "plan" }) do
+for _, part in ipairs({ "actions", "plan", "volumes" }) do
   for name, fn in pairs(require("hardcoveroffline/lib/store/" .. part)) do
     Store[name] = fn
   end

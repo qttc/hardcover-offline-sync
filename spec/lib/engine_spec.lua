@@ -26,6 +26,8 @@ end
 local function fakeStore()
   local store = { books = {}, links = {}, actions = {}, items = {}, meta_values = {}, runs = {} }
   function store:transaction(fn) fn() end
+  function store:volumeGroup() return nil end
+  function store:readingSpan() return nil end
   function store:meta(key) return self.meta_values[key] end
   function store:activeLink(book_id) return self.links[book_id] end
   function store:planItem(book_id) return self.items[book_id] end
@@ -156,7 +158,7 @@ describe("Engine:run", function()
     local object = api.calls[2][2]
     assert.are.equal(2, object.privacy_setting_id)
     assert.are.equal(3, object.status_id)
-    assert.are.equal(os.date("!%Y-%m-%dT%H:%M:%SZ", DAY1), object.action_at)
+    assert.are.equal(os.date("!%Y-%m-%dT%H:%M:%SZ", DAY2), object.action_at, "a Read event is dated on the finish")
     assert.are.same({ started_at = "2026-11-01", edition_id = 7 }, api.calls[3][3])
     assert.are.equal(100, api.calls[4][3].progress_pages)
     assert.is_nil(api.calls[4][3].finished_at)
@@ -165,6 +167,20 @@ describe("Engine:run", function()
     assert.are.same({ done = 5, total = 5, title = "Book 1" }, progress[#progress])
     assert.are.equal(30, store.links[1].user_book_id)
     assert.are.equal("ok", store.runs[1])
+  end)
+
+  it("dates Read, DNF and Paused with the last reading day and Reading with the first", function()
+    for status, expected in pairs({ [3] = DAY2 + 3600, [5] = DAY2 + 3600, [4] = DAY2 + 3600, [2] = DAY1 }) do
+      Planner.fresh = { decisions = Planner.decisions, at = os.time() }
+      local store, api = fakeStore(), fakeApi()
+      newBook(store)
+      store.items[1].finished_at = nil
+      store.actions[1].payload.status_id = status
+      store.actions[2].payload.finished_at = nil
+      function store:readingSpan() return { first_at = DAY1 - 3600, last_at = DAY2 + 3600 } end
+      run(store, api)
+      assert.are.equal(os.date("!%Y-%m-%dT%H:%M:%SZ", expected), api.calls[2][2].action_at, "status " .. status)
+    end
   end)
 
   it("updates the existing read and takes privacy from the settings", function()
@@ -194,7 +210,9 @@ describe("Engine:run", function()
 
     assert.are.same({ "updateUserBook" }, names(api))
     assert.are.equal(30, api.calls[1][2])
-    assert.are.same({ status_id = 5, edition_id = 7 }, api.calls[1][3])
+    local object = api.calls[1][3]
+    assert.are.same({ 5, 7 }, { object.status_id, object.edition_id })
+    assert.is_truthy(object.action_at:match("^%d%d%d%d%-%d%d%-%d%dT")) -- the status event keeps its reading-day date
     assert.are.equal("sent", store.actions[1].state)
   end)
 

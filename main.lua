@@ -17,6 +17,7 @@ local _t = require("hardcoveroffline/lib/table_util")
 local Api = require("hardcoveroffline/lib/hardcover_api")
 local AutoWifi = require("hardcoveroffline/lib/auto_wifi")
 local Hardcover = require("hardcoveroffline/lib/hardcover")
+local Log = require("hardcoveroffline/lib/debug_log")
 local HardcoverSettings = require("hardcoveroffline/lib/hardcover_settings")
 local Token = require("hardcoveroffline/lib/token")
 local User = require("hardcoveroffline/lib/user")
@@ -33,12 +34,14 @@ local HardcoverApp = WidgetContainer:extend {
 local HIGHLIGHT_MENU_NAME = "13_0_make_hardcoveroffline_highlight_item"
 
 function HardcoverApp:init()
+  local started = time.now()
   self.settings = HardcoverSettings:new(
     ("%s/%s"):format(DataStorage:getSettingsDir(), "hardcoveroffline_settings.lua"),
     self.ui
   )
   User.settings = self.settings
   Token.settings = self.settings
+  Log.settings = self.settings
   Api.on_error = function(err)
     self:onApiError(err)
   end
@@ -60,6 +63,8 @@ function HardcoverApp:init()
     general = true,
   })
   self.ui.menu:registerToMainMenu(self)
+  Log.event("init", { ms = time.to_ms(time.since(started)), lang = G_reader_settings:readSetting("language") or "en",
+    version = table.concat(require("hardcoveroffline/lib/version"), ".") })
 end
 
 -- A rejected JWT gets one refresh first; only a dead refresh chain (invalid_grant) forgets the account, then the
@@ -209,14 +214,17 @@ function HardcoverApp:onCloseDocument()
   if not (book and store:activeLink(book.id)) then
     return
   end
-  local started = time.now()
+  local started, days = time.now(), {}
   local ok, err = pcall(store.transaction, store, function()
-    require("hardcoveroffline/lib/sources/koreader"):deriveDays(md5, self.ui)
+    days = require("hardcoveroffline/lib/sources/koreader"):deriveDays(md5, self.ui)
   end)
   if not ok then
     logger.warn("Hardcover: deriveDays failed", err)
+    Log.event("error", { where = "close_book", message = err })
   end
-  logger.dbg("Hardcover: deriveDays", time.to_ms(time.since(started)), "ms")
+  local ms = time.to_ms(time.since(started))
+  logger.dbg("Hardcover: deriveDays", ms, "ms")
+  Log.event("close_book", { book_id = book.id, days = #days, ms = ms })
 end
 
 function HardcoverApp:onEndOfBook()

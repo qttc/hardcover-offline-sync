@@ -8,7 +8,7 @@ const Kit = (() => {
   // Card rating as CardDraft.formatRating prints it: 4, 4,5.
   const num = n => String(n).replace(".", ",");
 
-  const titlebar = (title, sub, { back = true, close = true } = {}) => `<div class="titlebar">
+  const titlebar = (title, sub, { back = true, close = true, left = false } = {}) => `<div class="titlebar ${left ? "left" : ""}">
     <button class="icon-btn" data-act="back" ${back ? "" : "disabled"} aria-label="Back">‹</button>
     <h1>${title}${sub ? `<span class="sub">${sub}</span>` : ""}</h1>
     <button class="icon-btn" data-act="close" ${close ? "" : "disabled"} aria-label="Close">✕</button>

@@ -128,9 +128,9 @@ describe("CardDraft", function()
 
   describe("card lines", function()
     it("tells what is already on the shelf", function()
-      assert.are.equal("On your shelf: Read, rated 5, no dates",
+      assert.are.equal("Read, rated 5, no dates",
         CardDraft.shelfLine({ status_id = STATUS.FINISHED, rating = 5, has_dates = false }))
-      assert.are.equal("On your shelf: Reading", CardDraft.shelfLine({ status_id = STATUS.READING, has_dates = true }))
+      assert.are.equal("Reading", CardDraft.shelfLine({ status_id = STATUS.READING, has_dates = true }))
       assert.is_nil(CardDraft.shelfLine(nil))
     end)
 
@@ -170,6 +170,36 @@ describe("CardDraft", function()
       assert.are.equal(8, draft.link.hc_book_id)
       assert.are.equal(80, draft.link.hc_edition_id)
       assert.are.equal("legacy", draft.link.method)
+    end)
+
+    it("confirms the shown title match when it is picked, keeping method and edition", function()
+      local draft = load({ book_id = 1, suggest_status = STATUS.FINISHED,
+        candidates = { { hc_book_id = 7, hc_edition_id = 70, title = "Имя ветра", method = "title" } } })
+
+      CardDraft.setMatch(draft, { hc_book_id = 7, hc_edition_id = 71 }, "manual")
+
+      assert.is_true(draft.link.confirmed)
+      assert.are.equal("title", draft.link.method)
+      assert.are.equal(70, draft.link.hc_edition_id)
+    end)
+
+    it("names the chooser «Next» opens: the book first, then the status", function()
+      local draft = load({ book_id = 1, candidates = { TITLE_MATCH } })
+
+      assert.are.equal("book", CardDraft.missingStep(draft))
+      draft.link.confirmed = true
+      assert.are.equal("status", CardDraft.missingStep(draft))
+      draft.status = STATUS.READING
+      assert.is_nil(CardDraft.missingStep(draft))
+    end)
+
+    it("sends volume_of with the link and drops it on another pick", function()
+      local draft = load({ book_id = 1, suggest_status = STATUS.FINISHED, candidates = { ISBN_MATCH } })
+      draft.volume_of = 2
+
+      assert.are.equal(2, CardDraft.decision(draft).link.volume_of)
+      CardDraft.setMatch(draft, TITLE_MATCH, "manual")
+      assert.is_nil(CardDraft.decision(draft).link.volume_of)
     end)
 
     it("keeps the candidate list as is for an unlinked book", function()

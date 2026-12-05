@@ -42,6 +42,7 @@ local function storeBook(row, sidecar)
     isbn = identifiers.isbn_13 or identifiers.isbn_10,
     file_path = sidecar.file,
     last_open = row.last_open,
+    pages = row.pages,
     status = sidecar.status,
   }
   book.id = Store:upsertBook(book)

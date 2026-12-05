@@ -1,4 +1,6 @@
 local ConfirmBox = require("ui/widget/confirmbox")
+local DataStorage = require("datastorage")
+local InfoMessage = require("ui/widget/infomessage")
 local Notification = require("ui/widget/notification")
 local SpinWidget = require("ui/widget/spinwidget")
 local UIManager = require("ui/uimanager")
@@ -6,6 +8,7 @@ local T = require("ffi/util").template
 
 local _ = require("hardcoveroffline/lib/l10n")
 local _t = require("hardcoveroffline/lib/table_util")
+local Log = require("hardcoveroffline/lib/debug_log")
 local Token = require("hardcoveroffline/lib/token")
 local User = require("hardcoveroffline/lib/user")
 
@@ -181,6 +184,9 @@ function HardcoverMenu:settingsItems()
     { text = _("Confirm status changes"),
       checked_func = function() return self.settings:menuConfirm() end,
       callback = function() self.settings:setMenuConfirm(not self.settings:menuConfirm()) end },
+    { text = _("Debug journal"), checked_func = function() return Log.enabled() end,
+      callback = function() store:meta("debug_log", Log.enabled() and 0 or 1) end },
+    { text = _("Export debug journal"), keep_menu_open = true, callback = function() self:exportDebugLog() end },
   }
   if Token:saved() then
     table.insert(items, 1, self:accountItem())
@@ -191,6 +197,30 @@ function HardcoverMenu:settingsItems()
       enabled = false })
   end
   return items
+end
+
+local function readFile(path)
+  local file = io.open(path, "rb")
+  if not file then
+    return ""
+  end
+  local text = file:read("*a") or ""
+  file:close()
+  return text
+end
+
+-- Next to the KOReader folder, where a USB connection finds it; the rotated older part goes first.
+function HardcoverMenu:exportDebugLog()
+  local text = readFile(Log.path() .. ".1") .. readFile(Log.path())
+  if text == "" then
+    return UIManager:show(InfoMessage:new { text = _("The debug journal is empty.") })
+  end
+  local target = DataStorage:getDataDir() .. "/hardcoveroffline-debug.log"
+  local file = io.open(target, "wb")
+  if not (file and file:write(text) and file:close()) then
+    return UIManager:show(InfoMessage:new { text = T(_("Could not write %1"), target), icon = "notice-warning" })
+  end
+  UIManager:show(InfoMessage:new { text = T(_("Debug journal saved to %1"), target) })
 end
 
 function HardcoverMenu:staleDaysItem()

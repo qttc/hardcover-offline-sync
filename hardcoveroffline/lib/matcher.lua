@@ -1,4 +1,5 @@
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
+local Log = require("hardcoveroffline/lib/debug_log")
 
 local Matcher = {
   max_candidates = 5,
@@ -136,6 +137,8 @@ function Matcher:matchAll(book_ids)
       local item = self.store:planItem(book.id) or { book_id = book.id }
       item.candidates = candidates
       item.state = #candidates > 0 and "matched" or "unlinked"
+      Log.event("match", { book_id = book.id, method = candidates[1] and candidates[1].method or "none",
+        candidates = #candidates })
       summary[item.state] = summary[item.state] + 1
       table.insert(items, item)
     end

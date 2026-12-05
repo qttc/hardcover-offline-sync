@@ -4,6 +4,7 @@ local UIManager = require("ui/uimanager")
 
 local _ = require("hardcoveroffline/lib/l10n")
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
+local Log = require("hardcoveroffline/lib/debug_log")
 local Planner = require("hardcoveroffline/lib/sync/planner")
 local Recovery = require("hardcoveroffline/lib/sync/recovery")
 
@@ -69,21 +70,31 @@ function Engine:advance(book, counter)
   self.on_progress({ done = self.done, total = self.total, title = book.title })
 end
 
+local function logSend(action, result, remote_id, code)
+  Log.event("send", { action_id = action.id, type = action.type, key = action.key, book_id = action.book_id,
+    remote_id = remote_id, result = result, code = code })
+end
+
 function Engine:sent(book, action, remote_id, payload)
   if action then
     self.store:markSent(action.id, remote_id, payload)
     self:advance(book, "sent")
+    logSend(action, "sent", remote_id)
   end
 end
 
 function Engine:skip(book, action)
   self.store:setActionState(action.id, "skipped")
   self:advance(book, "skipped")
+  logSend(action, "skipped")
 end
 
 -- Network and token errors say nothing about the action: it stays queued and goes out after reconnect or sign-in.
 function Engine:fail(book, action, err)
   local kind, message = failure(err)
+  if action then
+    logSend(action, kind == "api" and "failed" or "retry", nil, kind)
+  end
   if kind == "api" and action then
     self.store:markFailed(action.id, message)
     self:advance(book, "failed")
@@ -142,19 +153,29 @@ function Engine:finish()
   result.interrupted = self.interrupted
   self.store:finishRun(self.run_id, result.interrupted and "interrupted" or (result.failed > 0 and "failed" or "ok"),
     result.sent, result.failed)
+  Log.event("sync_done", { run_id = self.run_id, sent = result.sent, skipped = result.skipped,
+    failed = result.failed, interrupted = result.interrupted, ms = Log.since(self.started) })
+  Log.event("memory", { kb = math.floor(collectgarbage("count")) })
   self.on_done(result)
 end
 
+-- A volume group goes out with its first book in the list; handled keeps its other volumes from going again.
 function Engine:sendAll()
   local held = Recovery.settle(self.store)
   self.run_id = self.store:startRun()
   Recovery.journal(self)
   self.total = self.store:pendingCount()
-  for _, book in ipairs(self.store:pendingBooks()) do
+  Log.event("sync_start", { run_id = self.run_id, pending = self.total })
+  local books = self.store:pendingBooks()
+  self.sendable, self.handled = {}, {}
+  for _, book in ipairs(books) do
+    self.sendable[book.id] = true
+  end
+  for _, book in ipairs(books) do
     if self.interrupted then
       break
     end
-    if not held[book.id] then
+    if not held[book.id] and not self.handled[book.id] then
       self:sendBook(book)
     end
   end
@@ -176,9 +197,11 @@ function Engine:run(on_progress, on_done)
     return
   end
   Planner.fresh = nil
+  self.started = Log.now()
   Trapper:wrap(function()
     local ok, err = pcall(self.sendAll, self)
     if not ok then
+      Log.event("error", { where = "engine", message = tostring(err) })
       self.interrupted = true
       table.insert(self.result.errors, { title = "", message = tostring(err) })
     end
