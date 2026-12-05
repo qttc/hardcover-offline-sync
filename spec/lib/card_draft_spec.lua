@@ -1,5 +1,5 @@
-local HARDCOVER = require("hardcover/lib/constants/hardcover")
-local CardDraft = require("hardcover/lib/ui/card_draft")
+local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
+local CardDraft = require("hardcoveroffline/lib/ui/card_draft")
 
 local STATUS = HARDCOVER.STATUS
 

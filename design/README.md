@@ -11,6 +11,6 @@ Interactive mockups of the plugin screens and the architecture. Open `index.html
 
 Shared files: `mockups/kit.css` – KOReader tokens and components (title bar, buttons, segments, fields, list, menu, dialogs, device frame, side panel), `mockups/kit.js` – screen navigation and notes, `mockups/card.js` – the book card shared by the wizard and the import.
 
-On-device text uses the plugin's English msgids (`_("...")` in `hardcover/**/*.lua`, Russian in `hardcover/l10n/ru.lua`), so mockups and plugin read the same. Dates follow the code: `dd.mm`, with the year when it is not the current one. Text with no string in the code yet is called out in the side notes.
+On-device text uses the plugin's English msgids (`_("...")` in `hardcover/**/*.lua`, Russian in `hardcoveroffline/l10n/ru.lua`), so mockups and plugin read the same. Dates follow the code: `dd.mm`, with the year when it is not the current one. Text with no string in the code yet is called out in the side notes.
 
 Each mockup has the screen list and notes for the current screen on the right, the ← → arrows flip screens. KOReader and PocketBook library data is real, Hardcover data (editions, pages) is illustrative.

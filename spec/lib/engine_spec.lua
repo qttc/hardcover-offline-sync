@@ -11,10 +11,10 @@ package.loaded["ui/uimanager"] = {
 package.loaded["ui/trapper"] = { wrap = function(_, fn) coroutine.wrap(fn)() end }
 package.loaded["ui/network/manager"] = { isConnected = function() return connected end }
 package.loaded["json"] = { util = { InitArray = function(t) return t end } }
-package.loaded["hardcover/lib/sources/koreader"] = {}
+package.loaded["hardcoveroffline/lib/sources/koreader"] = {}
 
-local Engine = require("hardcover/lib/sync/engine")
-local Limiter = require("hardcover/lib/sync/limiter")
+local Engine = require("hardcoveroffline/lib/sync/engine")
+local Limiter = require("hardcoveroffline/lib/sync/limiter")
 
 local function drain()
   while #scheduled > 0 do

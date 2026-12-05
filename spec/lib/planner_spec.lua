@@ -1,10 +1,10 @@
 local scanned, derived = {}, {}
-package.loaded["hardcover/lib/sources/koreader"] = {
+package.loaded["hardcoveroffline/lib/sources/koreader"] = {
   scanBooks = function() return scanned end,
   deriveDays = function(_, md5) derived[md5] = true return scanned.days and scanned.days[md5] or {} end,
 }
 
-local Planner = require("hardcover/lib/sync/planner")
+local Planner = require("hardcoveroffline/lib/sync/planner")
 
 local DAY = 86400
 local NOW = os.time()

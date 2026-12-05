@@ -146,7 +146,7 @@ package.loaded["gettext"] = function(text) return text end
 
 -- A fresh device: empty temp settings dir, no history, network on, clock at zero, store connection closed.
 function Env.reset()
-  local Store = package.loaded["hardcover/lib/store"]
+  local Store = package.loaded["hardcoveroffline/lib/store"]
   if Store then
     Store:close()
   end
@@ -169,12 +169,12 @@ end
 
 -- Simulates a device restart: the store connection and every prepared statement are gone.
 function Env.restart()
-  package.loaded["hardcover/lib/store"]:close()
+  package.loaded["hardcoveroffline/lib/store"]:close()
   Env.clock.queue = {}
 end
 
 function Env.cleanup()
-  local Store = package.loaded["hardcover/lib/store"]
+  local Store = package.loaded["hardcoveroffline/lib/store"]
   if Store then
     Store:close()
   end

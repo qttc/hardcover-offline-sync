@@ -1,9 +1,9 @@
 package.loaded["docsettings"] = {}
 package.loaded["readhistory"] = { hist = {} }
-package.loaded["hardcover/lib/store"] = {}
-package.loaded["hardcover/lib/sources/statistics_db"] = {}
+package.loaded["hardcoveroffline/lib/store"] = {}
+package.loaded["hardcoveroffline/lib/sources/statistics_db"] = {}
 
-local KoreaderSource = require("hardcover/lib/sources/koreader")
+local KoreaderSource = require("hardcoveroffline/lib/sources/koreader")
 
 local function row(day, page, total_pages, duration, start_time)
   return { day = day, page = page, total_pages = total_pages, duration = duration, start_time = start_time }

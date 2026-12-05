@@ -5,8 +5,8 @@ local App = require("spec/e2e/support/app")
 local Fake = require("spec/e2e/support/fake_hardcover")
 local Fixtures = require("spec/e2e/support/fixtures")
 
-local STATUS = require("hardcover/lib/constants/hardcover").STATUS
-local Store = require("hardcover/lib/store")
+local STATUS = require("hardcoveroffline/lib/constants/hardcover").STATUS
+local Store = require("hardcoveroffline/lib/store")
 
 local function smallLibrary()
   return {

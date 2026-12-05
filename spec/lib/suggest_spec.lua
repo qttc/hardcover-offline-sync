@@ -1,5 +1,5 @@
-local HARDCOVER = require("hardcover/lib/constants/hardcover")
-local Suggest = require("hardcover/lib/suggest")
+local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
+local Suggest = require("hardcoveroffline/lib/suggest")
 
 local STATUS = HARDCOVER.STATUS
 local DAY = 86400

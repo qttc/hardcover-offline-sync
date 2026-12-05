@@ -14,7 +14,7 @@ local ReadOnlyApi = {}
 function ReadOnlyApi.new(helper_dir, tmp_dir)
   local api = { helper_dir = helper_dir, tmp_dir = tmp_dir, requests = 0 }
   for _, part in ipairs({ "books", "shelf" }) do
-    for name, fn in pairs(require("hardcover/lib/api/" .. part)) do
+    for name, fn in pairs(require("hardcoveroffline/lib/api/" .. part)) do
       api[name] = fn
     end
   end

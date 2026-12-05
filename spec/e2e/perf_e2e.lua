@@ -7,8 +7,8 @@ local Fake = require("spec/e2e/support/fake_hardcover")
 local Fixtures = require("spec/e2e/support/fixtures")
 local Gen = require("spec/e2e/support/stats_gen")
 
-local KoreaderSource = require("hardcover/lib/sources/koreader")
-local Store = require("hardcover/lib/store")
+local KoreaderSource = require("hardcoveroffline/lib/sources/koreader")
+local Store = require("hardcoveroffline/lib/store")
 
 ffi.cdef([[
   struct e2e_timespec { long tv_sec; long tv_nsec; };

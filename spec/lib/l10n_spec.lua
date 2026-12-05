@@ -1,8 +1,8 @@
 -- Msgids are found by pattern in the sources, so a call counts only when written as
 --   _("literal")  or  _.plural(n, "singular", "plural")
 -- with a double-quoted literal and no `"` inside it; concatenated, [[long]] or variable msgids are not seen.
-local MODULE = "hardcover/lib/l10n"
-local SOURCES = "find hardcover main.lua _meta.lua -name '*.lua' -not -path 'hardcover/l10n/*'"
+local MODULE = "hardcoveroffline/lib/l10n"
+local SOURCES = "find hardcoveroffline main.lua _meta.lua -name '*.lua' -not -path 'hardcoveroffline/l10n/*'"
 
 local function withLanguage(language)
   _G.G_reader_settings = { readSetting = function() return language end }
@@ -38,7 +38,7 @@ describe("l10n", function()
   end)
 
   describe("ru.lua", function()
-    local ru = dofile("hardcover/l10n/ru.lua")
+    local ru = dofile("hardcoveroffline/l10n/ru.lua")
     local used, plurals = usedMsgids()
 
     it("finds the msgids in the sources", function()

@@ -8,15 +8,15 @@ package.path = table.concat({ "./?.lua", "spec/e2e/vendor/?.lua", "spec/e2e/supp
 local Env = require("spec/e2e/support/env")
 local Api = require("tools/dry_run/read_only_api")
 
-local CardDraft = require("hardcover/lib/ui/card_draft")
-local Engine = require("hardcover/lib/sync/engine")
-local HardcoverSettings = require("hardcover/lib/hardcover_settings")
-local KoreaderSource = require("hardcover/lib/sources/koreader")
-local Limiter = require("hardcover/lib/sync/limiter")
-local Matcher = require("hardcover/lib/matcher")
-local Planner = require("hardcover/lib/sync/planner")
-local StatisticsDb = require("hardcover/lib/sources/statistics_db")
-local Store = require("hardcover/lib/store")
+local CardDraft = require("hardcoveroffline/lib/ui/card_draft")
+local Engine = require("hardcoveroffline/lib/sync/engine")
+local HardcoverSettings = require("hardcoveroffline/lib/hardcover_settings")
+local KoreaderSource = require("hardcoveroffline/lib/sources/koreader")
+local Limiter = require("hardcoveroffline/lib/sync/limiter")
+local Matcher = require("hardcoveroffline/lib/matcher")
+local Planner = require("hardcoveroffline/lib/sync/planner")
+local StatisticsDb = require("hardcoveroffline/lib/sources/statistics_db")
+local Store = require("hardcoveroffline/lib/store")
 
 local STATUS_NAME = { [1] = "Want", [2] = "Reading", [3] = "Read", [5] = "DNF" }
 local LEGACY_SETTINGS = "hardcoversync_settings.lua"

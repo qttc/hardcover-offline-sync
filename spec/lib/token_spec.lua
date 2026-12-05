@@ -1,4 +1,4 @@
-local Token = require("hardcover/lib/token")
+local Token = require("hardcoveroffline/lib/token")
 
 local function fakeSettings(values)
   local settings = { values = values or {} }

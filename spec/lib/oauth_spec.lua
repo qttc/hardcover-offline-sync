@@ -1,5 +1,5 @@
-local OAuth = require("hardcover/lib/oauth")
-local Token = require("hardcover/lib/token")
+local OAuth = require("hardcoveroffline/lib/oauth")
+local Token = require("hardcoveroffline/lib/token")
 
 local clock = 1000000
 local calls, responses

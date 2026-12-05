@@ -5,9 +5,9 @@ local Fake = require("spec/e2e/support/fake_hardcover")
 local Fixtures = require("spec/e2e/support/fixtures")
 local Gen = require("spec/e2e/support/stats_gen")
 
-local STATUS = require("hardcover/lib/constants/hardcover").STATUS
-local PageMapper = require("hardcover/lib/page_mapper")
-local Store = require("hardcover/lib/store")
+local STATUS = require("hardcoveroffline/lib/constants/hardcover").STATUS
+local PageMapper = require("hardcoveroffline/lib/page_mapper")
+local Store = require("hardcoveroffline/lib/store")
 
 local function leaveCard()
   return false

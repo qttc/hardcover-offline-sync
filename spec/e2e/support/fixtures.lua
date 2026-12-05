@@ -1,7 +1,7 @@
 -- Synthetic libraries shared by the scenarios: local books (statistics rows) and the matching Hardcover catalog.
 local Gen = require("spec/e2e/support/stats_gen")
 
-local PageMapper = require("hardcover/lib/page_mapper")
+local PageMapper = require("hardcoveroffline/lib/page_mapper")
 
 local Fixtures = {}
 

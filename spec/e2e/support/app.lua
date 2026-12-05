@@ -3,12 +3,12 @@
 local Env = require("spec/e2e/support/env")
 local Gen = require("spec/e2e/support/stats_gen")
 
-local CardDraft = require("hardcover/lib/ui/card_draft")
-local Engine = require("hardcover/lib/sync/engine")
-local Limiter = require("hardcover/lib/sync/limiter")
-local Matcher = require("hardcover/lib/matcher")
-local Planner = require("hardcover/lib/sync/planner")
-local Store = require("hardcover/lib/store")
+local CardDraft = require("hardcoveroffline/lib/ui/card_draft")
+local Engine = require("hardcoveroffline/lib/sync/engine")
+local Limiter = require("hardcoveroffline/lib/sync/limiter")
+local Matcher = require("hardcoveroffline/lib/matcher")
+local Planner = require("hardcoveroffline/lib/sync/planner")
+local Store = require("hardcoveroffline/lib/store")
 
 local App = {}
 
@@ -91,8 +91,8 @@ function App.legacyStart(books_by_path)
   if books_by_path then
     Env.lua_settings[path] = { books = books_by_path }
   end
-  package.loaded["hardcover/lib/hardcover_settings"] = nil
-  local HardcoverSettings = require("hardcover/lib/hardcover_settings")
+  package.loaded["hardcoveroffline/lib/hardcover_settings"] = nil
+  local HardcoverSettings = require("hardcoveroffline/lib/hardcover_settings")
   return HardcoverSettings:new(path):store()
 end
 

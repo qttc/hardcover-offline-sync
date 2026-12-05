@@ -9,18 +9,18 @@ local UIManager = require("ui/uimanager")
 local InfoMessage = require("ui/widget/infomessage")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 
-local _ = require("hardcover/lib/l10n")
-local _t = require("hardcover/lib/table_util")
-local Api = require("hardcover/lib/hardcover_api")
-local AutoWifi = require("hardcover/lib/auto_wifi")
-local Hardcover = require("hardcover/lib/hardcover")
-local HardcoverSettings = require("hardcover/lib/hardcover_settings")
-local Token = require("hardcover/lib/token")
-local User = require("hardcover/lib/user")
+local _ = require("hardcoveroffline/lib/l10n")
+local _t = require("hardcoveroffline/lib/table_util")
+local Api = require("hardcoveroffline/lib/hardcover_api")
+local AutoWifi = require("hardcoveroffline/lib/auto_wifi")
+local Hardcover = require("hardcoveroffline/lib/hardcover")
+local HardcoverSettings = require("hardcoveroffline/lib/hardcover_settings")
+local Token = require("hardcoveroffline/lib/token")
+local User = require("hardcoveroffline/lib/user")
 
-local HardcoverMenu = require("hardcover/lib/ui/hardcover_menu")
+local HardcoverMenu = require("hardcoveroffline/lib/ui/hardcover_menu")
 
-local HARDCOVER = require("hardcover/lib/constants/hardcover")
+local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
 
 local HardcoverApp = WidgetContainer:extend {
   name = "hardcoveroffline",
@@ -37,7 +37,7 @@ local STATUS_BY_SUMMARY = {
 
 function HardcoverApp:init()
   self.settings = HardcoverSettings:new(
-    ("%s/%s"):format(DataStorage:getSettingsDir(), "hardcoversync_settings.lua"),
+    ("%s/%s"):format(DataStorage:getSettingsDir(), "hardcoveroffline_settings.lua"),
     self.ui
   )
   User.settings = self.settings
@@ -84,10 +84,10 @@ function HardcoverApp:addToMainMenu(menu_items)
 end
 
 function HardcoverApp:syncServices()
-  local Engine = require("hardcover/lib/sync/engine")
-  local Limiter = require("hardcover/lib/sync/limiter")
-  local Matcher = require("hardcover/lib/matcher")
-  local Planner = require("hardcover/lib/sync/planner")
+  local Engine = require("hardcoveroffline/lib/sync/engine")
+  local Limiter = require("hardcoveroffline/lib/sync/limiter")
+  local Matcher = require("hardcoveroffline/lib/matcher")
+  local Planner = require("hardcoveroffline/lib/sync/planner")
   local store, user_id = self.settings:store(), User:getId()
   self.engine = Engine:new { store = store, api = Api, limiter = Limiter:new {} }
   return {
@@ -100,7 +100,7 @@ end
 
 -- The confirmation screen of sync_progress is the only way anything leaves the device.
 function HardcoverApp:runSync(services)
-  require("hardcover/lib/ui/sync_progress"):new(services):confirmAndRun()
+  require("hardcoveroffline/lib/ui/sync_progress"):new(services):confirmAndRun()
 end
 
 -- Wi-Fi turned on outside KOReader sends no event, so open, resume and connect all ask; once per instance.
@@ -124,7 +124,7 @@ end
 -- New books go through their cards first, then everything is sent.
 function HardcoverApp:startSync()
   self:withNetwork(function(services)
-    require("hardcover/lib/ui/wizard"):new(services):show(function()
+    require("hardcoveroffline/lib/ui/wizard"):new(services):show(function()
       self:runSync(services)
     end)
   end)
@@ -132,13 +132,13 @@ end
 
 function HardcoverApp:openWizard()
   self:withNetwork(function(services)
-    require("hardcover/lib/ui/wizard"):new(services):show()
+    require("hardcoveroffline/lib/ui/wizard"):new(services):show()
   end)
 end
 
 function HardcoverApp:openAttention()
   self:withNetwork(function(services)
-    require("hardcover/lib/ui/attention"):new(services):show()
+    require("hardcoveroffline/lib/ui/attention"):new(services):show()
   end)
 end
 
@@ -153,7 +153,7 @@ function HardcoverApp:openBookCard()
     if not (item and item.candidates) and not services.store:activeLink(book_id) then
       services.matcher:matchAll({ book_id })
     end
-    require("hardcover/lib/ui/book_card").open(services, services.store:book(book_id))
+    require("hardcoveroffline/lib/ui/book_card").open(services, services.store:book(book_id))
   end)
 end
 
@@ -195,7 +195,7 @@ function HardcoverApp:onCloseDocument()
   end
   local started = time.now()
   local ok, err = pcall(store.transaction, store, function()
-    require("hardcover/lib/sources/koreader"):deriveDays(md5, self.ui)
+    require("hardcoveroffline/lib/sources/koreader"):deriveDays(md5, self.ui)
   end)
   if not ok then
     logger.warn("Hardcover: deriveDays failed", err)

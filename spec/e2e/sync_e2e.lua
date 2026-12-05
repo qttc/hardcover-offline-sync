@@ -4,7 +4,7 @@ local App = require("spec/e2e/support/app")
 local Fake = require("spec/e2e/support/fake_hardcover")
 local Fixtures = require("spec/e2e/support/fixtures")
 
-local STATUS = require("hardcover/lib/constants/hardcover").STATUS
+local STATUS = require("hardcoveroffline/lib/constants/hardcover").STATUS
 
 local confirmAll, library, totalDays = Fixtures.confirmAll, Fixtures.library, Fixtures.totalDays
 

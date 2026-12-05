@@ -1,4 +1,4 @@
-local Limiter = require("hardcover/lib/sync/limiter")
+local Limiter = require("hardcoveroffline/lib/sync/limiter")
 
 describe("Limiter", function()
   it("lets the first request go at once", function()

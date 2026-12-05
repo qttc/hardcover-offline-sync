@@ -5,9 +5,9 @@ local App = require("spec/e2e/support/app")
 local Fake = require("spec/e2e/support/fake_hardcover")
 local Fixtures = require("spec/e2e/support/fixtures")
 
-local STATUS = require("hardcover/lib/constants/hardcover").STATUS
-local PageMapper = require("hardcover/lib/page_mapper")
-local Store = require("hardcover/lib/store")
+local STATUS = require("hardcoveroffline/lib/constants/hardcover").STATUS
+local PageMapper = require("hardcoveroffline/lib/page_mapper")
+local Store = require("hardcoveroffline/lib/store")
 
 local function legacyEntry(hc_book_id, title)
   return { book_id = hc_book_id, edition_id = hc_book_id + 400, pages = 400, title = title,
