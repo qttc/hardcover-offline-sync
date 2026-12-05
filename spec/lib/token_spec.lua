@@ -81,3 +81,45 @@ describe("Token:get", function()
     assert.is_not_nil(settings.values.books)
   end)
 end)
+
+describe("Token:tryRefreshOnce", function()
+  local OAUTH_MODULE = "hardcoveroffline/lib/oauth"
+  local refresh_result
+
+  before_each(function()
+    package.loaded[OAUTH_MODULE] = { refresh = function() return refresh_result[1], refresh_result[2] end }
+  end)
+
+  after_each(function()
+    package.loaded[OAUTH_MODULE] = nil
+  end)
+
+  it("saves the new pair after a refresh", function()
+    local settings = fakeSettings({ oauth = { access = "old", refresh = "r1", expires_at = 0 } })
+    refresh_result = { { access = "new", refresh = "r2", expires_at = 1 } }
+    assert.is_true(tokenWith(settings):tryRefreshOnce())
+    assert.are.equal("r2", settings.values.oauth.refresh)
+  end)
+
+  it("forgets the account only when the chain is dead", function()
+    local settings = fakeSettings({ oauth = { access = "a", refresh = "r" }, user_id = 1 })
+    refresh_result = { nil, "network" }
+    assert.is_nil(tokenWith(settings):tryRefreshOnce())
+    assert.is_not_nil(settings.values.oauth)
+
+    refresh_result = { nil, "invalid_grant" }
+    local ok, err = tokenWith(settings):tryRefreshOnce()
+    assert.is_nil(ok)
+    assert.are.equal("invalid_grant", err)
+    assert.is_nil(settings.values.oauth)
+    assert.is_nil(settings.values.user_id)
+  end)
+
+  it("forgets a rejected personal token: it has nothing to refresh with", function()
+    local settings = fakeSettings({ token = "personal" })
+    local ok, err = tokenWith(settings):tryRefreshOnce()
+    assert.is_nil(ok)
+    assert.are.equal("invalid_grant", err)
+    assert.is_nil(settings.values.token)
+  end)
+end)

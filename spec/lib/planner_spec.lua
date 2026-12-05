@@ -4,6 +4,7 @@ package.loaded["hardcoveroffline/lib/sources/koreader"] = {
   deriveDays = function(_, md5) derived[md5] = true return scanned.days and scanned.days[md5] or {} end,
 }
 
+local Compare = require("hardcoveroffline/lib/sync/compare")
 local Planner = require("hardcoveroffline/lib/sync/planner")
 
 local DAY = 86400
@@ -93,10 +94,32 @@ describe("Planner:build", function()
     function api:findUserBooks() return nil, { completed = false } end
     store:upsertAction(action(1, "day", "day:1:2026-11-01", { pct = 0.1 }))
 
-    local summary = planner:build()
+    local summary, err = planner:build()
 
-    assert.are.same({ completed = false }, summary.error)
+    assert.is_nil(summary)
+    assert.are.same({ completed = false }, err)
+    assert.is_false(Planner.shelf_fresh)
     assert.are.equal("pending", store.actions[1].state)
+  end)
+
+  it("never marks a legacy link in sync before its card", function()
+    local store, _, planner = setup({ { id = 3, book_id = 50, status_id = 2 } })
+    store.links[1].method = "legacy"
+    store.items[1] = { book_id = 1, state = "new" }
+
+    planner:build()
+
+    assert.are.equal("new", store.items[1].state)
+  end)
+
+  it("keeps the shelf summary for the card", function()
+    local store, _, planner = setup({ { id = 3, book_id = 50, status_id = 3, rating = 5,
+      user_book_reads = { { id = 8, progress_pages = 10 } } } })
+
+    planner:build()
+
+    assert.are.same({ status_id = 3, rating = 5, reads = 1, has_dates = false, progress_pages = 10 },
+      store.items[1].remote)
   end)
 
   it("marks an undecided book in sync when the shelf already has the suggestion", function()
@@ -114,6 +137,7 @@ describe("Planner:reconcile", function()
     local store, _, planner = setup({})
     planner:build()
     store.links[1].remote_seen = seen
+    store.links[1].status_sent = seen and 1 or 0
     for _, a in ipairs(actions) do store:upsertAction(a) end
     planner:reconcile({ user_book })
     return store
@@ -161,6 +185,32 @@ describe("Planner:reconcile", function()
     assert.are.equal("conflict", other.items[1].state)
   end)
 
+  it("raises a conflict for a status the plugin never sent even when the shelf looks unchanged", function()
+    local store = reconcile({ id = 3, book_id = 50, status_id = 3 },
+      { action(1, "status", "status:1", { status_id = 5 }) }, nil)
+
+    assert.are.equal("conflict", store.items[1].state)
+  end)
+
+  it("applies a status the user chose over the shelf on the conflict card", function()
+    local store = reconcile({ id = 3, book_id = 50, status_id = 3 },
+      { action(1, "status", "status:1", { status_id = 5, over = { status_id = 3 } }) })
+
+    assert.are_not.equal("conflict", store.items[1].state)
+  end)
+
+  it("raises a conflict instead of changing a finish date already on the server", function()
+    local finished = os.time({ year = 2026, month = 11, day = 2, hour = 12 })
+    local user_book = { id = 3, book_id = 50, status_id = 3,
+      user_book_reads = { { id = 8, started_at = "2025-01-01", finished_at = "2025-02-01" } } }
+    local other = reconcile(user_book, { action(1, "read", "read:1", { finished_at = finished }) })
+    local same = reconcile(user_book, { action(1, "read", "read:1", { started_at = finished,
+      finished_at = os.time({ year = 2025, month = 2, day = 1, hour = 12 }) }) })
+
+    assert.are.equal("conflict", other.items[1].state)
+    assert.are.equal("skipped", same.actions[1].state)
+  end)
+
   it("keeps a conflict on the next plan until the user decides", function()
     local store, _, planner = setup({})
     planner:build()
@@ -183,10 +233,10 @@ describe("Planner:reconcile", function()
   end)
 end)
 
-describe("Planner.onServer", function()
+describe("Compare.onServer", function()
   it("finds a read by its start date", function()
     local started = os.time({ year = 2026, month = 11, day = 1, hour = 12 })
-    local arrived, id = Planner.onServer({ type = "read", payload = { started_at = started } },
+    local arrived, id = Compare.onServer({ type = "read", payload = { started_at = started } },
       { user_book_reads = { { id = 4, started_at = "2026-10-01" }, { id = 5, started_at = "2026-11-01" } } })
 
     assert.is_true(arrived)
@@ -194,7 +244,7 @@ describe("Planner.onServer", function()
   end)
 
   it("knows nothing arrived when the book is not on the shelf", function()
-    assert.is_false(Planner.onServer({ type = "status", payload = { status_id = 2 } }, nil))
+    assert.is_false(Compare.onServer({ type = "status", payload = { status_id = 2 } }, nil))
   end)
 end)
 
@@ -209,7 +259,7 @@ describe("Planner:decide", function()
 
     local keys = {}
     for _, a in ipairs(store.actions) do keys[a.key] = a.payload end
-    assert.are.same({ status_id = 3 }, keys["status:1:3"])
+    assert.are.same({ status_id = 3 }, keys["status:1"])
     assert.are.same({ started_at = 10, finished_at = 20 }, keys["read:1"])
     assert.are.same({ rating = 4.5 }, keys["rating"])
     assert.are.equal(101, store.actions[1].link_id)
@@ -217,14 +267,14 @@ describe("Planner:decide", function()
     assert.is_true(derived.a)
   end)
 
-  it("supersedes an earlier pending status and queues no read for Want", function()
+  it("keeps one status key whose payload follows the last choice and queues no read for Want", function()
     local store, _, planner = setup({})
-    store:upsertAction(action(1, "status", "status:1:2", { status_id = 2 }))
+    store:upsertAction(action(1, "status", "status:1", { status_id = 2 }))
 
     planner:decide(1, { status = 1 })
 
-    assert.are.equal("superseded", store.actions[1].state)
-    assert.are.equal(2, #store.actions)
+    assert.are.equal(1, #store.actions)
+    assert.are.same({ status_id = 1 }, store.actions[1].payload)
   end)
 
   it("keeps the link when only the edition changes", function()
@@ -234,6 +284,38 @@ describe("Planner:decide", function()
 
     assert.are.equal(1, store.updated_links)
     assert.are.equal(1, store.links[1].id)
+  end)
+
+  it("marks the shelf the user saw on a conflict card as overridden", function()
+    local store, _, planner = setup({})
+    store.items[1] = { book_id = 1, state = "conflict", remote = { status_id = 3 } }
+
+    planner:decide(1, { status = 5, started_at = 10 })
+
+    assert.are.same({ status_id = 3 }, store.actions[1].payload.over)
+  end)
+
+  it("queues no read and no days when the shelf should stay without dates", function()
+    local store, _, planner = setup({})
+    store:upsertAction(action(1, "day", "day:1:2026-11-01", { pct = 0.5 }))
+
+    planner:decide(1, { status = 3, started_at = 10, finished_at = 20, add_dates = false })
+
+    for _, a in ipairs(store.actions) do
+      assert.are_not.equal("read", a.type)
+    end
+    assert.are.equal("skipped", store.actions[1].state)
+  end)
+
+  it("refuses to move a book to another Hardcover book after something was sent", function()
+    local store, _, planner = setup({})
+    function store:setLink() return nil, "sent" end
+
+    local ok, err = planner:decide(1, { status = 3, link = link })
+
+    assert.is_nil(ok)
+    assert.are.equal("sent", err)
+    assert.are.equal(0, #store.actions)
   end)
 
   it("records a skipped book without actions", function()

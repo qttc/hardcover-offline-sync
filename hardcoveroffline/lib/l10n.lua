@@ -25,23 +25,62 @@ local function load()
   messages = ok and type(loaded) == "table" and loaded or {}
 end
 
+local function ensureLoaded()
+  if not messages then
+    load()
+  end
+end
+
 local L10n = setmetatable({}, {
   __call = function(_, msgid)
-    if not messages then
-      load()
-    end
+    ensureLoaded()
     return messages[msgid] or msgid
   end,
 })
 
 -- "%1" in the chosen form becomes n. A translation gives a plural as { one = ..., few = ..., many = ... }.
 function L10n.plural(n, singular, plural)
-  if not messages then
-    load()
-  end
+  ensureLoaded()
   local forms, rule = messages[singular], PLURAL_RULES[language]
   local form = type(forms) == "table" and rule and forms[rule(n)]
   return T(form or (n == 1 and singular or plural), n)
+end
+
+-- Dates and decimals follow the UI language; os.date("%b") would follow the C locale instead.
+local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+local DECIMAL_COMMA = { ru = true }
+local DATE_FORMATS = {
+  ru = function(t, this_year)
+    return this_year and ("%02d.%02d"):format(t.day, t.month) or ("%02d.%02d.%d"):format(t.day, t.month, t.year)
+  end,
+}
+
+local function englishDate(t, this_year)
+  return MONTHS[t.month] .. " " .. t.day .. (this_year and "" or ", " .. t.year)
+end
+
+-- A unix time or an ISO date ("2025-11-03", Hardcover's format); the current year is left out. nil gives "–".
+function L10n.date(value)
+  ensureLoaded()
+  if type(value) == "string" then
+    local year, month, day = value:match("^(%d+)-(%d+)-(%d+)")
+    value = year and os.time { year = tonumber(year), month = tonumber(month), day = tonumber(day), hour = 12 }
+  end
+  if not value then
+    return "–"
+  end
+  local t = os.date("*t", value)
+  return (DATE_FORMATS[language] or englishDate)(t, t.year == os.date("*t").year)
+end
+
+-- 4.5 → "4.5" or "4,5"; whole numbers without ".0". nil gives "–".
+function L10n.number(x)
+  ensureLoaded()
+  if not x then
+    return "–"
+  end
+  local text = (x % 1 == 0 and ("%d"):format(x) or tostring(x))
+  return DECIMAL_COMMA[language] and (text:gsub("%.", ",")) or text
 end
 
 return L10n

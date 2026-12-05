@@ -235,6 +235,27 @@ function handlers.deleteJournal(self, journal_id)
   return apiError("Journal not found")
 end
 
+function handlers.findJournalEntries(self, book_id)
+  local result = {}
+  for _, entry in ipairs(self.journals) do
+    if entry.book_id == book_id and (entry.event == "quote" or entry.event == "note") then
+      table.insert(result, { id = entry.id, event = entry.event, entry = entry.entry })
+    end
+  end
+  return result
+end
+
+-- Hardcover deletes a user_book from the website: its reads go with it.
+function Fake:removeFromShelf(hc_book_id)
+  local user_book = self:userBookByBook(hc_book_id)
+  for id, read in pairs(self.reads) do
+    if read.user_book_id == user_book.id then
+      self.reads[id] = nil
+    end
+  end
+  self.user_books[user_book.id] = nil
+end
+
 function handlers.createJournalEntry(self, object)
   return { id = self:journal(object.event, copy(object)).id }
 end

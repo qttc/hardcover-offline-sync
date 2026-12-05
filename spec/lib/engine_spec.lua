@@ -14,6 +14,7 @@ package.loaded["json"] = { util = { InitArray = function(t) return t end } }
 package.loaded["hardcoveroffline/lib/sources/koreader"] = {}
 
 local Engine = require("hardcoveroffline/lib/sync/engine")
+local Planner = require("hardcoveroffline/lib/sync/planner")
 local Limiter = require("hardcoveroffline/lib/sync/limiter")
 
 local function drain()
@@ -141,6 +142,7 @@ end
 before_each(function()
   connected = true
   scheduled = {}
+  Planner.shelf_fresh = true -- as after a build that read the shelf
 end)
 
 describe("Engine:run", function()
@@ -295,6 +297,77 @@ describe("Engine:run", function()
     assert.are.equal(40, store.actions[1].remote_id)
     assert.are.equal(1, #api.calls)
     assert.are.equal(70, api.calls[1][3].progress_pages)
+  end)
+end)
+
+describe("Engine:run without a fresh plan", function()
+  it("sends nothing when no build read the shelf since the last run", function()
+    local store, api = fakeStore(), fakeApi()
+    newBook(store)
+    run(store, api)
+    local calls = #api.calls
+    store.actions[3].state = "pending"
+
+    local result = run(store, api)
+
+    assert.are.equal(calls, #api.calls)
+    assert.is_true(result.interrupted)
+    assert.are.equal(1, #result.errors)
+  end)
+end)
+
+describe("Engine journal", function()
+  it("sends the stored tags, hidden ones as spoilers", function()
+    local store, api = fakeStore(), fakeApi()
+    setupBook(store, 1, { hc_book_id = 50, user_book_id = 30, remote_seen = { id = 30 } })
+    addAction(store, 1, "quote", "quote:x", { entry = "text", privacy = 1, tags = { "a" }, hidden_tags = { "b" } })
+
+    run(store, api)
+
+    assert.are.same({ { category = "Tag", tag = "a", spoiler = false },
+      { category = "Tag", tag = "b", spoiler = true } }, api.calls[1][2].tags)
+  end)
+
+  it("looks up an entry left in sending instead of sending it again", function()
+    local store, api = fakeStore(), fakeApi()
+    function store:book(id) return self.books[id] end
+    setupBook(store, 1, { hc_book_id = 50, user_book_id = 30, remote_seen = { id = 30 } })
+    addAction(store, 1, "quote", "quote:x", { entry = "text", privacy = 1 })
+    addAction(store, 1, "note", "note:y", { entry = "other", privacy = 1 })
+    store.actions[1].state, store.actions[2].state = "sending", "sending"
+    api.findJournalEntries = function(self, ...)
+      table.insert(self.calls, { "findJournalEntries", ... })
+      return { { id = 77, event = "quote", entry = "text" } }
+    end
+
+    run(store, api)
+
+    assert.are.equal("sent", store.actions[1].state)
+    assert.are.equal(77, store.actions[1].remote_id)
+    assert.are.same({ "me", "findJournalEntries", "findJournalEntries", "createJournalEntry" }, names(api))
+    assert.are.equal("other", api.calls[4][2].entry)
+  end)
+end)
+
+describe("Engine read insert", function()
+  it("asks the shelf for a read before inserting one", function()
+    local store, api = fakeStore(), fakeApi()
+    setupBook(store, 1, { hc_book_id = 50, user_book_id = 30, remote_seen = { id = 30, status_id = 1 } })
+    addAction(store, 1, "status", "status:1", { status_id = 3 }, DAY2)
+    addAction(store, 1, "read", "read:1", { started_at = DAY1, finished_at = DAY2 }, DAY2)
+    api.updateUserBook = function(self, ...)
+      table.insert(self.calls, { "updateUserBook", ... })
+      return { id = 30, status_id = 3, user_book_reads = {} }
+    end
+    api.findUserBooks = function(self, ...)
+      table.insert(self.calls, { "findUserBooks", ... })
+      return { { id = 30, user_book_reads = { { id = 45 } } } }
+    end
+
+    run(store, api)
+
+    assert.are.same({ "updateUserBook", "me", "findUserBooks", "updateRead" }, names(api))
+    assert.are.equal(45, api.calls[4][2])
   end)
 end)
 

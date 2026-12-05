@@ -25,7 +25,7 @@ local JournalDialog = InputDialog:extend {
   padding = 10,
 
   event_type = JOURNAL_NOTE,
-  pages = "???",
+  pages = nil,
   page = nil,
   edition_id = nil,
   tags = {},
@@ -46,6 +46,8 @@ local function comma_split(text)
 end
 
 function JournalDialog:init()
+  -- The page mapper returns only a percent past the last mapped page: such a quote sits on the last page.
+  self.page = self.page or self.pages or 0
   self:setModified()
   self.save_callback = function()
     return self.save_dialog_callback({
@@ -122,7 +124,7 @@ function JournalDialog:tagField(tags, hint)
 end
 
 function JournalDialog:pageText()
-  return T(_("page %1 of %2"), self.page, self.pages)
+  return T(_("page %1 of %2"), self.page, self.pages or "?")
 end
 
 function JournalDialog:pageRow()
@@ -136,7 +138,7 @@ function JournalDialog:pageRow()
       UIManager:show(SpinWidget:new {
         value = self.page,
         value_min = 0,
-        value_max = self.pages,
+        value_max = self.pages or 9999,
         value_step = 1,
         value_hold_step = 20,
         ok_text = _("Set page"),

@@ -1,4 +1,5 @@
 local InfoMessage = require("ui/widget/infomessage")
+local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
 local T = require("ffi/util").template
 
@@ -7,6 +8,7 @@ local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
 local BookCard = require("hardcoveroffline/lib/ui/book_card")
 local CardDraft = require("hardcoveroffline/lib/ui/card_draft")
 local Page = require("hardcoveroffline/lib/ui/page")
+local SyncProgress = require("hardcoveroffline/lib/ui/sync_progress")
 
 local STATUS = HARDCOVER.STATUS
 local CURSOR = "wizard_cursor"
@@ -42,12 +44,20 @@ end
 
 -- The matcher accepts ISBN matches suggested as Read on its own (isbn_auto_accept), they leave the review list.
 -- With on_nothing_new the wizard is the first step of a sync: it shows only new books and hands over to the
--- sending when there are none.
+-- sending when there are none. Planning and matching ask Hardcover, so they run inside Trapper.
 function Wizard:show(on_nothing_new)
+  Trapper:wrap(function() self:load(on_nothing_new) end)
+end
+
+function Wizard:load(on_nothing_new)
   local info = InfoMessage:new { text = _("Looking for matches on Hardcover…") }
   UIManager:show(info)
   UIManager:forceRePaint()
-  self.planner:build()
+  local summary, err = self.planner:build()
+  if not summary then
+    UIManager:close(info)
+    return SyncProgress.showError(err)
+  end
   local new_ids = {}
   for _i, book in ipairs(reviewBooks(self.store)) do
     if book.state == "new" then
@@ -168,12 +178,12 @@ local function summaryLine(draft)
   elseif state ~= "decided" then
     return _("undecided")
   end
-  local dates = CardDraft.formatDate(draft.started_at)
+  local dates = _.date(draft.started_at)
   if draft.status == STATUS.FINISHED then
-    dates = dates .. "-" .. CardDraft.formatDate(draft.finished_at)
+    dates = dates .. "-" .. _.date(draft.finished_at)
   end
   return (CardDraft.STATUS_NAME[draft.status] or "") .. " · " .. dates
-    .. (draft.rating and " · " .. CardDraft.formatRating(draft.rating) or "")
+    .. (draft.rating and " · " .. _.number(draft.rating) or "")
 end
 
 function Wizard:summaryItems()
@@ -187,6 +197,9 @@ function Wizard:summaryItems()
       callback = function() self:showCard(i) end })
   end
   local auto = self.auto_count or 0
+  -- One request per journal record plus the shelf entry of each book: the engine's cost, give or take a retry.
+  table.insert(items, 1, { text = _("Hardcover requests, approx."), dim = true, callback = function() end,
+    mandatory = tostring(self.store:pendingCount() + ready + auto) })
   table.insert(items, 1, { text = _("Send"), bold = true, callback = function() self:send() end,
     mandatory = _.plural(ready + auto, "%1 book", "%1 books") })
   return items, T(_("Books %1 of %2 · ratings %3 · by ISBN without questions %4"), ready, #self.books, rated, auto)
@@ -201,8 +214,9 @@ end
 function Wizard:send()
   self.store:meta(CURSOR, "")
   self:close()
-  require("hardcoveroffline/lib/ui/sync_progress"):new { store = self.store, planner = self.planner, engine = self.engine,
-    matcher = self.matcher }:confirmAndRun()
+  -- The plan was built when the wizard opened; the decisions since then are local.
+  SyncProgress:new { store = self.store, planner = self.planner, engine = self.engine,
+    matcher = self.matcher }:confirmAndRun { planned = true }
 end
 
 return Wizard

@@ -39,7 +39,7 @@ end
 function Hardcover:recordStatus(file, status_id, source)
   return self:recordAction(file, {
     type = "status",
-    key = ("status:1:%d"):format(status_id),
+    key = "status:1",
     payload = { status_id = status_id },
     source = source,
   }, "status", status_id)

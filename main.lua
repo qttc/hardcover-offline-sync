@@ -2,10 +2,13 @@ local DataStorage = require("datastorage")
 local Dispatcher = require("dispatcher")
 local logger = require("logger")
 local time = require("ui/time")
+local T = require("ffi/util").template
 
 local NetworkMgr = require("ui/network/manager")
+local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
 
+local ConfirmBox = require("ui/widget/confirmbox")
 local InfoMessage = require("ui/widget/infomessage")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 
@@ -28,12 +31,6 @@ local HardcoverApp = WidgetContainer:extend {
 }
 
 local HIGHLIGHT_MENU_NAME = "13_0_make_hardcover_highlight_item"
-
-local STATUS_BY_SUMMARY = {
-  complete = HARDCOVER.STATUS.FINISHED,
-  reading = HARDCOVER.STATUS.READING,
-  abandoned = HARDCOVER.STATUS.DNF,
-}
 
 function HardcoverApp:init()
   self.settings = HardcoverSettings:new(
@@ -65,18 +62,26 @@ function HardcoverApp:init()
   self.ui.menu:registerToMainMenu(self)
 end
 
--- An invalid token is forgotten once: the menu offers «Sign in to Hardcover» again, the journal keeps working.
+-- A rejected JWT gets one refresh first; only a dead refresh chain (invalid_grant) forgets the account, then the
+-- menu offers «Sign in to Hardcover» again and the journal keeps working. ERROR.TOKEN is that verdict already.
 function HardcoverApp:onApiError(err)
   local message = type(err) == "table" and err.message or tostring(err)
-  local invalid = _t.dig(err, "extensions", "code") == HARDCOVER.ERROR.JWT or message:find("JWT", 1, true)
-    or message:find(HARDCOVER.ERROR.TOKEN, 1, true)
-  if invalid and Token:saved() then
-    Token:forget()
-    UIManager:show(InfoMessage:new {
-      text = _("The Hardcover token is no longer valid. Sign in again: Hardcover → Sign in to Hardcover."),
-      icon = "notice-warning",
-    })
+  local dead = message:find(HARDCOVER.ERROR.TOKEN, 1, true)
+  local invalid = dead or _t.dig(err, "extensions", "code") == HARDCOVER.ERROR.JWT or message:find("JWT", 1, true)
+  if not (invalid and Token:saved()) then
+    return
   end
+  if not dead then
+    local refreshed, refresh_err = Token:tryRefreshOnce()
+    if refreshed or refresh_err ~= "invalid_grant" then
+      return
+    end
+  end
+  Token:forget()
+  UIManager:show(InfoMessage:new {
+    text = _("The Hardcover token is no longer valid. Sign in again: Hardcover → Sign in to Hardcover."),
+    icon = "notice-warning",
+  })
 end
 
 function HardcoverApp:addToMainMenu(menu_items)
@@ -98,34 +103,44 @@ function HardcoverApp:syncServices()
   }
 end
 
--- The confirmation screen of sync_progress is the only way anything leaves the device.
-function HardcoverApp:runSync(services)
-  require("hardcoveroffline/lib/ui/sync_progress"):new(services):confirmAndRun()
+-- A confirmation in sync_progress or the offer below is the only way anything leaves the device.
+function HardcoverApp:runSync(services, opts)
+  require("hardcoveroffline/lib/ui/sync_progress"):new(services):confirmAndRun(opts)
 end
 
 -- Wi-Fi turned on outside KOReader sends no event, so open, resume and connect all ask; once per instance.
+-- The ask counts local records only: no request goes out before the user agrees.
 function HardcoverApp:offerSync()
   if self.sync_offered or not NetworkMgr:isConnected() or not Token:get() then
     return
   end
-  if self.settings:store():pendingCount() > 0 then
+  local records = self.settings:store():pendingCount()
+  if records > 0 then
     self.sync_offered = true
-    self:runSync(self:syncServices())
+    UIManager:show(ConfirmBox:new {
+      text = T(_("Hardcover: %1 waiting to send. Send now?\n\nYou can stop at any time."),
+        _.plural(records, "%1 record", "%1 records")),
+      ok_text = _("Send"), cancel_text = _("Later"),
+      ok_callback = function()
+        Trapper:wrap(function() self:runSync(self:syncServices(), { agreed = true }) end)
+      end,
+    })
   end
 end
 
+-- The user id may be fetched on the first sync, so the services are built inside Trapper too.
 function HardcoverApp:withNetwork(open)
   self.sync_offered = true
   self.wifi:wifiPrompt(function()
-    open(self:syncServices())
+    Trapper:wrap(function() open(self:syncServices()) end)
   end)
 end
 
--- New books go through their cards first, then everything is sent.
+-- New books go through their cards first, then everything is sent; the wizard has built the plan.
 function HardcoverApp:startSync()
   self:withNetwork(function(services)
     require("hardcoveroffline/lib/ui/wizard"):new(services):show(function()
-      self:runSync(services)
+      self:runSync(services, { planned = true })
     end)
   end)
 end
@@ -210,13 +225,6 @@ function HardcoverApp:onEndOfBook()
   end
 end
 
-function HardcoverApp:onDocSettingsItemsChanged(file, doc_settings)
-  local status = STATUS_BY_SUMMARY[_t.dig(doc_settings, "summary", "status")]
-  if status and file then
-    self.hardcover:recordStatus(file, status, "ko")
-  end
-end
-
 -- Registered without a store query: opening a book stays free, the link is checked on tap.
 function HardcoverApp:registerHighlight()
   self.ui.highlight:addToHighlightDialog(HIGHLIGHT_MENU_NAME, function(this)
@@ -236,6 +244,11 @@ end
 function HardcoverApp:onCloseWidget()
   self:onSuspend()
   self.engine = nil
+  -- finalizes the prepared statements; the next user (file manager instance) reopens lazily
+  local store = package.loaded["hardcoveroffline/lib/store"]
+  if store then
+    store:close()
+  end
   Api.on_error = nil
   self.settings.ui = nil
   self.ui = nil

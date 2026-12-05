@@ -25,6 +25,8 @@ return {
   ["Save"] = "Сохранить",
   ["Saved, will be sent with the next sync"] = "Сохранено, уйдёт при синхронизации",
   ["Not saved"] = "Не сохранено",
+  ["Hardcover: %1 waiting to send. Send now?\n\nYou can stop at any time."] =
+    "Hardcover: в журнале к отправке %1. Отправить сейчас?\n\nОстановить можно в любой момент.",
 
   -- history
   ["Reading dates"] = "Даты чтения",
@@ -52,6 +54,7 @@ return {
   ["Public"] = "Все",
   ["Followers"] = "Подписчики",
   ["Private"] = "Только я",
+  ["Last sync: %1"] = "Последняя синхронизация: %1",
 
   -- statuses and suggestions
   ["To read"] = "Хочу",
@@ -60,10 +63,7 @@ return {
   ["Abandoned"] = "Брошено",
   ["Marked as read in KOReader"] = "Отмечена прочитанной в KOReader",
   ["Marked as abandoned in KOReader"] = "Отмечена брошенной в KOReader",
-  ["Marked as read in PocketBook"] = "Отмечена прочитанной в PocketBook",
-  ["Never opened in PocketBook"] = "Не открывалась в PocketBook",
   ["Read %1"] = "Прочитано %1",
-  ["Read %1 in PocketBook"] = "Прочитано %1 в PocketBook",
   ["Read %1, opened %2 ago"] = "Прочитано %1, открывалась %2 назад",
   ["Read %1, not opened for %2"] = "Прочитано %1, не открывалась %2",
   ["Read less than %1"] = "Прочитано меньше %1",
@@ -88,6 +88,12 @@ return {
   ["no page count"] = "нет числа страниц",
   ["no pages"] = "нет страниц",
   ["No match found on Hardcover"] = "Совпадение на Hardcover не найдено",
+  ["On your shelf: %1"] = "На полке: %1",
+  ["rated %1"] = "оценка %1",
+  ["no dates"] = "без дат",
+  ["Add reading dates"] = "Добавить даты чтения",
+  ["best match"] = "лучшее совпадение",
+  ["Page mapping"] = "Сопоставление страниц",
   ["This is it"] = "Это она",
   ["Another book"] = "Другая книга",
   ["Find"] = "Найти",
@@ -133,6 +139,7 @@ return {
   ["Send"] = "Отправить",
   ["Books %1 of %2 · ratings %3 · by ISBN without questions %4"] = "Книг %1 из %2 · оценок %3 · по ISBN без вопросов %4",
   ["Summary"] = "Сводка",
+  ["Hardcover requests, approx."] = "Запросов к Hardcover, примерно",
 
   -- sync
   ["Nothing to send: everything is already on Hardcover."] = "Отправлять нечего: всё уже на Hardcover.",
@@ -154,6 +161,8 @@ return {
   ["Close"] = "Закрыть",
   ["Sync"] = "Синхронизация",
   ["No connection"] = "Нет связи",
+  ["Could not read your shelf on Hardcover, nothing was sent: %1"] =
+    "Не удалось прочитать полку на Hardcover, ничего не отправлено: %1",
 
   -- needs attention
   ["no match"] = "нет совпадения",
@@ -196,4 +205,6 @@ return {
   ["for %1 book"] = { one = "по %1 книге", few = "по %1 книгам", many = "по %1 книгам" },
   ["%1 record"] = { one = "%1 запись", few = "%1 записи", many = "%1 записей" },
   ["%1 page"] = { one = "%1 стр.", few = "%1 стр.", many = "%1 стр." },
+  ["The plan is out of date, nothing was sent: open the sync again"] =
+    "План устарел, ничего не отправлено: откройте синхронизацию заново",
 }

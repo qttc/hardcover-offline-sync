@@ -83,6 +83,34 @@ describe("l10n", function()
     end)
   end)
 
+  describe("dates and numbers", function()
+    local year = os.date("*t").year
+    local this_year = os.time { year = year, month = 11, day = 3, hour = 12 }
+
+    it("formats English dates, with the year only outside the current one", function()
+      local _ = withLanguage("en")
+      assert.are.equal("Nov 3", _.date(this_year))
+      assert.are.equal("Nov 3, 2025", _.date("2025-11-03"))
+      assert.are.equal("Jan 15, 2024", _.date("2024-01-15T10:00:00Z"))
+      assert.are.equal("–", _.date(nil))
+    end)
+
+    it("formats Russian dates", function()
+      local _ = withLanguage("ru_RU")
+      assert.are.equal("03.11", _.date(this_year))
+      assert.are.equal("03.11.2025", _.date("2025-11-03"))
+    end)
+
+    it("uses the decimal separator of the language", function()
+      assert.are.equal("4.5", withLanguage("en").number(4.5))
+      assert.are.equal("5", withLanguage("en").number(5))
+      local _ = withLanguage("ru")
+      assert.are.equal("4,5", _.number(4.5))
+      assert.are.equal("5", _.number(5.0))
+      assert.are.equal("–", _.number(nil))
+    end)
+  end)
+
   describe("unknown language", function()
     it("shows English", function()
       local _ = withLanguage("xx")

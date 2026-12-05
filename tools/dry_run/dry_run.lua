@@ -99,7 +99,8 @@ end
 
 -- What the sync screen does: build, then the engine. Returns the recorded writes by store book id.
 local function syncWrites(api, s)
-  local plan = s.planner:build()
+  local plan, plan_err = s.planner:build()
+  plan = plan or { books = 0, error = plan_err }
   api.calls = {}
   local result
   s.engine:run(function() end, function(r) result = r end)
@@ -209,7 +210,8 @@ local function main()
   local s = services(api, user_id)
 
   -- Wizard:show: plan, then match the books it has not seen.
-  local plan = s.planner:build()
+  local plan, plan_err = s.planner:build()
+  plan = plan or { books = 0, error = plan_err }
   local new_ids = {}
   for _, item in ipairs(Store:reviewItems()) do
     if item.state == "new" then

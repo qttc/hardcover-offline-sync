@@ -87,12 +87,6 @@ describe("CardDraft", function()
       assert.is_nil(rated(0))
       assert.is_nil(rated(nil))
     end)
-
-    it("formats with a comma", function()
-      assert.are.equal("4,5", CardDraft.formatRating(4.5))
-      assert.are.equal("4", CardDraft.formatRating(4))
-      assert.are.equal("–", CardDraft.formatRating(nil))
-    end)
   end)
 
   describe("decision", function()
@@ -113,11 +107,44 @@ describe("CardDraft", function()
       assert.is_nil(decided(STATUS.READING).rating)
     end)
 
+    it("adds reading dates only for a book Read on Hardcover without them", function()
+      local draft = load({ book_id = 1, status = STATUS.FINISHED, candidates = { ISBN_MATCH },
+        remote = { status_id = STATUS.FINISHED, has_dates = false } })
+      assert.is_true(CardDraft.decision(draft).add_dates)
+      draft.add_dates = false
+      assert.is_false(CardDraft.decision(draft).add_dates)
+      draft.item.remote.has_dates = true
+      assert.is_nil(CardDraft.decision(draft).add_dates)
+      assert.is_nil(decided(STATUS.FINISHED).add_dates)
+    end)
+
     it("carries the link of the match", function()
       local link = decided(STATUS.FINISHED).link
 
       assert.are.same({ hc_book_id = 8, hc_edition_id = 80, edition_pages = 704, method = "isbn", confirmed = true,
         title = "Страхи мудреца" }, link)
+    end)
+  end)
+
+  describe("card lines", function()
+    it("tells what is already on the shelf", function()
+      assert.are.equal("On your shelf: Read, rated 5, no dates",
+        CardDraft.shelfLine({ status_id = STATUS.FINISHED, rating = 5, has_dates = false }))
+      assert.are.equal("On your shelf: Reading", CardDraft.shelfLine({ status_id = STATUS.READING, has_dates = true }))
+      assert.is_nil(CardDraft.shelfLine(nil))
+    end)
+
+    it("maps the furthest KOReader page onto the edition", function()
+      assert.are.equal("page 1000 of 1520 → page 463 of 704",
+        CardDraft.pageMapping({ page = 1000, total_pages = 1520 }, 704))
+      assert.is_nil(CardDraft.pageMapping({ page = 10, total_pages = 100 }, nil))
+      assert.is_nil(CardDraft.pageMapping(nil, 704))
+    end)
+
+    it("marks the first candidate as the best match", function()
+      assert.are.equal("best match · 704 pages", CardDraft.candidateItem(ISBN_MATCH, 1).mandatory)
+      assert.are.equal("704 pages", CardDraft.candidateItem(ISBN_MATCH, 2).mandatory)
+      assert.are.equal("best match", CardDraft.candidateItem(TITLE_MATCH, 1).mandatory)
     end)
   end)
 

@@ -4,9 +4,12 @@ local UIManager = require("ui/uimanager")
 
 local _ = require("hardcoveroffline/lib/l10n")
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
+local Planner = require("hardcoveroffline/lib/sync/planner")
 local Recovery = require("hardcoveroffline/lib/sync/recovery")
 
 local MAX_NETWORK_FAILURES = 3
+-- Inserts that a repeat would duplicate: after a lost answer they wait in 'sending' for Recovery.journal.
+local UNKNOWN_OUTCOME = { quote = true, note = true }
 
 local Engine = {}
 Engine.__index = Engine
@@ -84,7 +87,7 @@ function Engine:fail(book, action, err)
   if kind == "api" and action then
     self.store:markFailed(action.id, message)
     self:advance(book, "failed")
-  elseif action then
+  elseif action and not (kind == "network" and UNKNOWN_OUTCOME[action.type]) then
     self.store:setActionState(action.id, "pending")
   end
   if kind == "network" then
@@ -114,16 +117,24 @@ function Engine:send(book, action, method, ...)
   self:fail(book, action, err)
 end
 
-function Engine:privacy()
-  if self.privacy_setting_id == nil then
-    self.privacy_setting_id = tonumber(self.store:meta("privacy")) or false
-    if not self.privacy_setting_id then
-      self:wait(self.limiter:reserve(os.time()))
-      local me = self.api:me()
-      self.privacy_setting_id = me and me.account_privacy_setting_id or false
-    end
+-- The account, asked once per run and only when needed: privacy without a setting, user id for shelf lookups.
+function Engine:me()
+  if self.account == nil then
+    self:wait(self.limiter:reserve(os.time()))
+    self.account = self.api:me() or false
   end
-  return self.privacy_setting_id or nil
+  return self.account or nil
+end
+
+function Engine:userId()
+  local me = self:me()
+  return me and me.id
+end
+
+function Engine:privacy()
+  local setting = tonumber(self.store:meta("privacy"))
+  local me = not setting and self:me()
+  return setting or me and me.account_privacy_setting_id or nil
 end
 
 function Engine:finish()
@@ -136,8 +147,9 @@ end
 
 function Engine:sendAll()
   Recovery.settle(self.store)
-  self.total = self.store:pendingCount()
   self.run_id = self.store:startRun()
+  Recovery.journal(self)
+  self.total = self.store:pendingCount()
   for _, book in ipairs(self.store:pendingBooks()) do
     if self.interrupted then
       break
@@ -146,11 +158,21 @@ function Engine:sendAll()
   end
 end
 
+-- Runs only right after a build that read the shelf: conflicts, skips and recovery all compare with it.
 function Engine:run(on_progress, on_done)
   self.on_progress, self.on_done = on_progress, on_done
   self.interrupted = false
   self.network_failures, self.done = 0, 0
+  self.account = nil
   self.result = { sent = 0, skipped = 0, failed = 0, errors = {} }
+  if not Planner.shelf_fresh then
+    self.result.interrupted = true
+    local message = _("The plan is out of date, nothing was sent: open the sync again")
+    table.insert(self.result.errors, { title = "", message = message })
+    on_done(self.result)
+    return
+  end
+  Planner.shelf_fresh = false
   Trapper:wrap(function()
     local ok, err = pcall(self.sendAll, self)
     if not ok then

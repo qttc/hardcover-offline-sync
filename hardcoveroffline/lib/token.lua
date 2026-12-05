@@ -113,6 +113,31 @@ function Token:fresh()
   return nil, err
 end
 
+-- For a request the server answered with invalid-jwt: one refresh. true when a new pair is saved. A dead chain
+-- (invalid_grant), like a rejected personal token that has nothing to refresh with, signs the user out:
+-- nil and "invalid_grant". Offline or busy keeps the tokens for the next try: nil and that error.
+function Token:tryRefreshOnce()
+  local oauth = self.settings:readSetting(OAUTH)
+  if not (oauth and oauth.refresh) then
+    self:forget()
+    return nil, "invalid_grant"
+  end
+  if self.refreshing then
+    return nil, "busy"
+  end
+  self.refreshing = true
+  local tokens, err = require("hardcoveroffline/lib/oauth").refresh(oauth.refresh)
+  self.refreshing = nil
+  if tokens then
+    self:saveOAuth(tokens)
+    return true
+  end
+  if err == "invalid_grant" then
+    self:forget()
+  end
+  return nil, err
+end
+
 -- The local journal stays: only the account goes.
 function Token:forget()
   for _, key in ipairs({ OAUTH, KEY, SETTING.USER_ID, SETTING.USERNAME }) do

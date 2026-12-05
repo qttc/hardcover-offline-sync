@@ -109,17 +109,44 @@ function Shelf:updateRead(read_id, dates)
   ]], { id = read_id, dates = dates }, "update_user_book_read")
 end
 
+-- insert_reading_journal reports failures in `errors`, a list, and has no `error` field like the others.
 function Shelf:createJournalEntry(object)
-  local result, err = self:mutate([[
+  local result, err = self:query([[
     mutation ($object: ReadingJournalCreateType!) {
       insert_reading_journal(object: $object) {
-        reading_journal {
-          id
-        }
+        errors
+        id
       }
     }
-  ]], { object = object }, "insert_reading_journal")
-  return result and result.reading_journal, err
+  ]], { object = object })
+  if not result then
+    return nil, err
+  end
+  local response = result.insert_reading_journal or {}
+  local errors = response.errors
+  if response.id and not (type(errors) == "table" and #errors > 0) then
+    return { id = response.id }
+  end
+  local message = type(errors) == "table" and errors[1] or "insert_reading_journal returned no id"
+  return nil, { errors = { { message = tostring(message) } } }
+end
+
+-- The user's quotes and notes of one book, to tell whether an entry with a lost answer arrived.
+function Shelf:findJournalEntries(book_id, user_id)
+  local result, err = self:query([[
+    query ($bookId: Int!, $userId: Int!) {
+      reading_journals(where: { book_id: { _eq: $bookId }, user_id: { _eq: $userId },
+        event: { _in: ["quote", "note"] } }) {
+        id
+        event
+        entry
+      }
+    }
+  ]], { bookId = book_id, userId = user_id })
+  if not result or not result.reading_journals then
+    return nil, err
+  end
+  return result.reading_journals
 end
 
 return Shelf

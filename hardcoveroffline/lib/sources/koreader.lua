@@ -1,3 +1,4 @@
+local DataStorage = require("datastorage")
 local DocSettings = require("docsettings")
 local ReadHistory = require("readhistory")
 
@@ -24,25 +25,38 @@ local function sidecarsByMd5()
   return sidecars
 end
 
+-- KOReader opens its own quickstart guide on first start; it is not the user's reading.
+local function isKoreaderDoc(title, file)
+  local help_dir = DataStorage:getDataDir() .. "/help/"
+  return (title or ""):find("^KOReader Quickstart Guide") ~= nil
+    or file ~= nil and file:sub(1, #help_dir) == help_dir
+end
+
+local function storeBook(row, sidecar)
+  local identifiers = Book:parseIdentifiers(sidecar.identifiers)
+  local book = {
+    md5 = row.md5,
+    source = "ko",
+    title = row.title,
+    authors = row.authors,
+    isbn = identifiers.isbn_13 or identifiers.isbn_10,
+    file_path = sidecar.file,
+    last_open = row.last_open,
+    status = sidecar.status,
+  }
+  book.id = Store:upsertBook(book)
+  return book
+end
+
 function KoreaderSource:scanBooks()
   local sidecars = sidecarsByMd5()
   local books = {}
   Store:transaction(function()
     for _, row in ipairs(StatisticsDb:books()) do
       local sidecar = sidecars[row.md5] or {}
-      local identifiers = Book:parseIdentifiers(sidecar.identifiers)
-      local book = {
-        md5 = row.md5,
-        source = "ko",
-        title = row.title,
-        authors = row.authors,
-        isbn = identifiers.isbn_13 or identifiers.isbn_10,
-        file_path = sidecar.file,
-        last_open = row.last_open,
-        status = sidecar.status,
-      }
-      book.id = Store:upsertBook(book)
-      table.insert(books, book)
+      if not isKoreaderDoc(row.title, sidecar.file) then
+        table.insert(books, storeBook(row, sidecar))
+      end
     end
   end)
   return books
@@ -56,8 +70,8 @@ function KoreaderSource.aggregateDays(rows, previous)
   local day = previous
   for _, row in ipairs(rows) do
     if not day or day.date ~= row.day then
-      day = { date = row.day, seconds = 0, pct = day and day.pct or 0,
-              page = day and day.page, total_pages = day and day.total_pages }
+      day = { date = row.day, seconds = 0, pct = day and day.pct or 0, page = day and day.page,
+              total_pages = day and day.total_pages, first_at = row.first_time or row.start_time }
       table.insert(days, day)
     end
     local pct = row.total_pages > 0 and math.min(1, row.page / row.total_pages) or 0

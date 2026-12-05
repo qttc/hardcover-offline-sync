@@ -1,3 +1,5 @@
+local T = require("ffi/util").template
+
 local _ = require("hardcoveroffline/lib/l10n")
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
 
@@ -13,26 +15,16 @@ for _i, s in ipairs(CardDraft.STATUSES) do
   CardDraft.STATUS_NAME[s[1]] = s[2]
 end
 
-function CardDraft.formatDate(ts)
-  if not ts then
-    return "–"
-  end
-  return os.date(os.date("%Y", ts) == os.date("%Y") and "%d.%m" or "%d.%m.%Y", ts)
-end
-
-function CardDraft.formatRating(rating)
-  return rating and (tostring(rating):gsub("%.0$", ""):gsub("%.", ",")) or "–"
-end
-
 function CardDraft.formatPages(pages)
   return _.plural(pages, "%1 page", "%1 pages")
 end
 
--- Rows of the book and edition pickers on the card.
-function CardDraft.candidateItem(candidate)
+-- Rows of the book and edition pickers on the card; candidates come ranked, so the first is the best match.
+function CardDraft.candidateItem(candidate, index)
+  local pages = candidate.edition_pages and CardDraft.formatPages(candidate.edition_pages)
   return { text = candidate.title .. (candidate.release_year and " (" .. candidate.release_year .. ")" or "")
     .. (candidate.authors and candidate.authors ~= "" and " – " .. candidate.authors or ""),
-    mandatory = candidate.edition_pages and CardDraft.formatPages(candidate.edition_pages) }
+    mandatory = index == 1 and _("best match") .. (pages and " · " .. pages or "") or pages }
 end
 
 function CardDraft.editionItem(edition)
@@ -40,6 +32,37 @@ function CardDraft.editionItem(edition)
   return { text = (edition.edition_format or edition.filetype or _("Edition")) .. (language and ", " .. language or "")
     .. (edition.release_year and " · " .. edition.release_year or ""),
     mandatory = edition.pages and CardDraft.formatPages(edition.pages) or _("no pages") }
+end
+
+-- «KOReader page N of M → edition page n of m» for the furthest page read; nil without both counts.
+function CardDraft.pageMapping(last_day, edition_pages)
+  if not (last_day and last_day.page and (last_day.total_pages or 0) > 0 and edition_pages) then
+    return nil
+  end
+  local mapped = math.floor(last_day.page / last_day.total_pages * edition_pages + 0.5)
+  return T(_("page %1 of %2"), last_day.page, last_day.total_pages) .. " → " .. T(_("page %1 of %2"), mapped,
+    edition_pages)
+end
+
+-- What Hardcover already has, from the plan's shelf read: «Read, rated 5, no dates».
+function CardDraft.shelfLine(remote)
+  if not (remote and remote.status_id) then
+    return nil
+  end
+  local parts = { CardDraft.STATUS_NAME[remote.status_id] }
+  if remote.rating then
+    table.insert(parts, T(_("rated %1"), _.number(remote.rating)))
+  end
+  if not remote.has_dates then
+    table.insert(parts, _("no dates"))
+  end
+  return T(_("On your shelf: %1"), table.concat(parts, ", "))
+end
+
+-- A book already Read on Hardcover without dates gets them from the journal unless the user opts out.
+function CardDraft.offersDates(draft)
+  local remote = draft.item.remote
+  return remote ~= nil and remote.status_id == STATUS.FINISHED and not remote.has_dates
 end
 
 function CardDraft.rateable(status)
@@ -79,7 +102,7 @@ function CardDraft.load(store, book)
   local item = store:planItem(book.id) or { book_id = book.id }
   return { item = item, status = item.status or item.suggest_status, started_at = item.started_at,
     finished_at = item.finished_at, rating = item.rating, link = currentMatch(store, book.id, item),
-    daily = (item.daily == nil and book.md5 ~= nil) or item.daily == 1 }
+    daily = (item.daily == nil and book.md5 ~= nil) or item.daily == 1, add_dates = true }
 end
 
 function CardDraft.save(store, draft)
@@ -109,7 +132,11 @@ end
 
 function CardDraft.decision(draft)
   local status, link = draft.status, draft.link
-  return { status = status, started_at = draft.started_at, daily = draft.daily,
+  local add_dates
+  if CardDraft.offersDates(draft) then
+    add_dates = draft.add_dates
+  end
+  return { status = status, started_at = draft.started_at, daily = draft.daily, add_dates = add_dates,
     finished_at = status == STATUS.FINISHED and draft.finished_at or nil,
     rating = CardDraft.rateable(status) and draft.rating or nil,
     link = link and { hc_book_id = link.hc_book_id, hc_edition_id = link.hc_edition_id,

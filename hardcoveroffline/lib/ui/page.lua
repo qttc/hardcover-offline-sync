@@ -10,6 +10,7 @@ local Menu = require("ui/widget/menu")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TitleBar = require("ui/widget/titlebar")
+local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
@@ -85,7 +86,8 @@ local function askQuery(menu, query, on_search)
     { text = _("Cancel"), id = "close", callback = function() UIManager:close(dialog) end },
     { text = _("Search"), is_enter_default = true, callback = function()
       UIManager:close(dialog)
-      menu:switchItemTable(nil, on_search(dialog:getInputText()))
+      -- on_search asks Hardcover: Trapper runs the request in a dismissable subprocess.
+      Trapper:wrap(function() menu:switchItemTable(nil, on_search(dialog:getInputText())) end)
     end },
   } } }
   UIManager:show(dialog)

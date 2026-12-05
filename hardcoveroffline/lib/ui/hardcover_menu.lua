@@ -134,9 +134,9 @@ local function historyItem(action)
   local ACTION_STATE = { pending = _("waiting to send"), sending = _("sending"), sent = _("sent"),
     failed = _("error"), skipped = _("already on Hardcover"), superseded = _("replaced") }
   local payload = action.payload or {}
-  local detail = CardDraft.STATUS_NAME[payload.status_id] or payload.rating and CardDraft.formatRating(payload.rating)
+  local detail = CardDraft.STATUS_NAME[payload.status_id] or payload.rating and _.number(payload.rating)
     or payload.pct and math.floor(payload.pct * 100 + 0.5) .. "%" or payload.entry
-  return { text = (ACTION_TYPE[action.type] or action.type) .. " · " .. CardDraft.formatDate(action.occurred_at)
+  return { text = (ACTION_TYPE[action.type] or action.type) .. " · " .. _.date(action.occurred_at)
     .. (detail and " · " .. detail or ""), mandatory = ACTION_STATE[action.state] or action.state,
     callback = function() end }
 end
@@ -183,6 +183,11 @@ function HardcoverMenu:settingsItems()
   }
   if Token:saved() then
     table.insert(items, 1, self:accountItem())
+  end
+  local last_sync = tonumber(store:meta("last_sync"))
+  if last_sync then
+    table.insert(items, { text = T(_("Last sync: %1"), _.date(last_sync) .. ", " .. os.date("%H:%M", last_sync)),
+      enabled = false })
   end
   return items
 end

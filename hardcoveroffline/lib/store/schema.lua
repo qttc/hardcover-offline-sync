@@ -53,4 +53,12 @@ return {
     CREATE INDEX plan_item_state ON plan_item(state);
     ALTER TABLE link ADD COLUMN derived_day TEXT;
   ]],
+  -- plan_item.remote: the shelf as the plan saw it, for the card. suggest_params: values for the reason
+  -- key in suggest_reason, translated when shown. book.sidecar_status: the sidecar summary.status of the last plan.
+  [[
+    ALTER TABLE plan_item ADD COLUMN remote TEXT;
+    ALTER TABLE plan_item ADD COLUMN suggest_params TEXT;
+    ALTER TABLE book ADD COLUMN sidecar_status TEXT;
+    CREATE INDEX link_active_book ON link(active, hc_book_id);
+  ]],
 }

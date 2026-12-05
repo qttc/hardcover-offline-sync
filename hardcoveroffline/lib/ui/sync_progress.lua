@@ -6,6 +6,7 @@ local ProgressWidget = require("ui/widget/progresswidget")
 local Device = require("device")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
+local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local T = require("ffi/util").template
@@ -22,11 +23,35 @@ function SyncProgress:new(o)
   return setmetatable(o or {}, self)
 end
 
-function SyncProgress:confirmAndRun()
-  local records = self.planner:build().actions
+-- A failed shelf read stops the sync: sending without the reconcile could overwrite newer state on Hardcover.
+function SyncProgress.showError(err)
+  local detail = type(err) == "table" and (err.errors and err.errors[1] and err.errors[1].message or err.message)
+  UIManager:show(InfoMessage:new { icon = "notice-warning",
+    text = T(_("Could not read your shelf on Hardcover, nothing was sent: %1"), detail or _("No connection")) })
+end
+
+-- opts.planned: the wizard built the plan already. opts.agreed: the user said yes before the plan, no second ask.
+-- Building reads the shelf on Hardcover, so it runs inside Trapper.
+function SyncProgress:confirmAndRun(opts)
+  opts = opts or {}
+  Trapper:wrap(function()
+    if not opts.planned then
+      local summary, err = self.planner:build()
+      if not summary then
+        return SyncProgress.showError(err)
+      end
+    end
+    self:confirm(opts.agreed)
+  end)
+end
+
+function SyncProgress:confirm(agreed)
+  local records = self.store:pendingCount()
   if records == 0 then
     UIManager:show(InfoMessage:new { text = _("Nothing to send: everything is already on Hardcover.") })
     return
+  elseif agreed then
+    return self:run()
   end
   UIManager:show(ConfirmBox:new {
     text = T(_("Hardcover: %1 %2. Send?\n\nYou can stop at any time."), _.plural(records, "%1 record", "%1 records"),
@@ -77,8 +102,12 @@ function SyncProgress:stop()
     return
   end
   self.stopping = true
+  -- engine:stop() finishes the run synchronously and onDone replaces the page: the button is redrawn first.
+  local button = self.page and self.page.button_table:getButtonById("stop")
+  if button then
+    self.page:redrawButton(button, _("Stopping…"), false)
+  end
   self.engine:stop()
-  self.page:redrawButton(self.page.button_table:getButtonById("stop"), _("Stopping…"), false)
 end
 
 local function resultText(result)
@@ -108,6 +137,7 @@ local function resultBody(result, width)
 end
 
 function SyncProgress:onDone(result)
+  self.store:meta("last_sync", os.time())
   local attention = #self.store:attention()
   local row = { { text = _("Close"), callback = function() self:close() end } }
   if attention > 0 then
@@ -117,8 +147,8 @@ function SyncProgress:onDone(result)
         planner = self.planner, engine = self.engine }:show()
     end })
   end
-  self:switchTo(Page:new { title = _("Sync"), subtitle = os.date("%d.%m, %H:%M"), buttons = { row },
-    close_callback = function() self:close() end, body = resultBody(result, Page.contentWidth()) })
+  self:switchTo(Page:new { title = _("Sync"), subtitle = _.date(os.time()) .. ", " .. os.date("%H:%M"),
+    buttons = { row }, close_callback = function() self:close() end, body = resultBody(result, Page.contentWidth()) })
 end
 
 function SyncProgress:close()

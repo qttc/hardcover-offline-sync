@@ -1,7 +1,7 @@
 local json = require("json")
 
 local PageMapper = require("hardcoveroffline/lib/page_mapper")
-local Planner = require("hardcoveroffline/lib/sync/planner")
+local Compare = require("hardcoveroffline/lib/sync/compare")
 
 -- ARCHITECTURE §5: what one book sends and in which order. Mixed into the engine, which owns send, sent and skip.
 local Steps = {}
@@ -40,9 +40,8 @@ function Steps:sendShelf(book, ctx, status, first_day)
   if ctx.user_book_id then
     user_book = self:send(book, status, "updateUserBook", ctx.user_book_id, object)
   else
-    local occurred_at = first_day and first_day.occurred_at or status.occurred_at
     object.book_id, object.privacy_setting_id = ctx.link.hc_book_id, self:privacy()
-    object.action_at = isoTime(occurred_at)
+    object.action_at = isoTime(ctx.started_ts or first_day and first_day.occurred_at or status.occurred_at)
     user_book = self:send(book, status, "insertUserBook", object)
   end
   if not user_book then
@@ -50,15 +49,33 @@ function Steps:sendShelf(book, ctx, status, first_day)
   end
   self.store:saveRemote(ctx.link.id, user_book, not ctx.user_book_id)
   ctx.user_book_id = user_book.id
-  ctx.read = Planner.lastRead(user_book) or ctx.read
+  ctx.read = Compare.lastRead(user_book) or ctx.read
   self:sent(book, status, user_book.id, object)
   return true
 end
 
+-- update_user_book may answer without a read although one exists: the shelf is asked again before an insert,
+-- since a second read rewrites the first one's «started» event (v0, risk 3a).
+function Steps:currentRead(book, ctx)
+  local user_books = self:send(book, nil, "findUserBooks", { ctx.link.hc_book_id }, self:userId())
+  if not user_books then
+    return nil, false
+  end
+  return Compare.lastRead(user_books[1]), true
+end
+
 -- Puts the real started_at on the read; finished_at waits for the last day when days follow.
+-- action_at dates the «started» event: the first page of the first day, not the last one.
 function Steps:sendRead(book, ctx, read_action, days)
   if not read_action and (ctx.read or #days == 0) then
     return true
+  end
+  if not ctx.read then
+    local read, ok = self:currentRead(book, ctx)
+    if not ok then
+      return false
+    end
+    ctx.read = read
   end
   local dates = { started_at = ctx.started_at, edition_id = ctx.link.hc_edition_id }
   if #days == 0 then
@@ -67,6 +84,8 @@ function Steps:sendRead(book, ctx, read_action, days)
   local method, target_id = "insertRead", ctx.user_book_id
   if ctx.read then
     method, target_id = "updateRead", ctx.read.id
+  else
+    dates.action_at = isoTime(ctx.started_ts)
   end
   local result = self:send(book, read_action, method, target_id, dates)
   if not result then
@@ -111,11 +130,22 @@ function Steps:sendRating(book, ctx, rating)
   return true
 end
 
+-- Tags as Hardcover takes them: hidden tags are spoilers.
+local function journalTags(payload)
+  local tags = json.util.InitArray({})
+  for _, field in ipairs({ "tags", "hidden_tags" }) do
+    for _, tag in ipairs(payload[field] or {}) do
+      table.insert(tags, { category = "Tag", tag = tag, spoiler = field == "hidden_tags" })
+    end
+  end
+  return tags
+end
+
 function Steps:sendJournal(book, ctx, entries)
   for _, action in ipairs(entries) do
     local payload = action.payload
     local object = { book_id = ctx.link.hc_book_id, edition_id = ctx.link.hc_edition_id, event = action.type,
-      entry = payload.entry, privacy_setting_id = payload.privacy or self:privacy(), tags = json.util.InitArray({}) }
+      entry = payload.entry, privacy_setting_id = payload.privacy or self:privacy(), tags = journalTags(payload) }
     if payload.pct and ctx.link.edition_pages then
       object.metadata = { position = { type = "pages", value = PageMapper.mapPct(payload.pct, ctx.link.edition_pages),
         possible = ctx.link.edition_pages } }
@@ -131,23 +161,28 @@ end
 
 -- Dates come from the wizard decision; a book linked without one starts on its first pending day.
 -- A read on the server that started earlier keeps its date: statistics may begin after the user started the book.
+-- A finish date already on the server stays unless the user overrode it on the conflict card (payload.over).
 function Steps:context(book, groups)
   local link = self.store:activeLink(book.id)
   local item = self.store:planItem(book.id) or {}
   local dates = groups.read and groups.read.payload or item
-  local read = Planner.lastRead(link.remote_seen)
+  local read = Compare.lastRead(link.remote_seen)
   local first_day = groups.days[1]
-  local started_at = Planner.isoDate(dates.started_at or first_day and first_day.occurred_at)
+  local started_ts = dates.started_at or first_day and first_day.occurred_at
+  local started_at = Compare.isoDate(started_ts)
   local remote_started_at = read and read.started_at
   if remote_started_at and (not started_at or remote_started_at < started_at) then
     started_at = remote_started_at
   end
+  local over = dates.over
+  local keep_finish = read and read.finished_at and not (over and over.finished_at == read.finished_at)
   return {
     link = link,
     user_book_id = link.user_book_id,
     read = read,
+    started_ts = started_ts,
     started_at = started_at,
-    finished_at = Planner.isoDate(dates.finished_at),
+    finished_at = not keep_finish and Compare.isoDate(dates.finished_at) or nil,
     daily = item.daily,
   }
 end

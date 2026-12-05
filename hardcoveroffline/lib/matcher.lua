@@ -82,16 +82,20 @@ function Matcher:isbnCandidates(books)
   return by_isbn
 end
 
--- Two local books on one Hardcover book are how wrong old auto-links surface (ARCHITECTURE §7).
-local function markDuplicates(items)
+-- Two local books on one Hardcover book are how wrong old auto-links surface (ARCHITECTURE §7). A book already
+-- linked counts too: its plan item is not among items, so a placeholder with its book_id stands for it.
+function Matcher:markDuplicates(items)
   local seen = {}
+  for _, link in ipairs(self.store:activeHcBookIds()) do
+    seen[link.hc_book_id] = { book_id = link.book_id }
+  end
   for _, item in ipairs(items) do
     local first = item.candidates and item.candidates[1]
+    local other = first and seen[first.hc_book_id]
+    if other and other.book_id ~= item.book_id then
+      other.state, item.state = "needs_confirm", "needs_confirm"
+    end
     if first then
-      local other = seen[first.hc_book_id]
-      if other then
-        other.state, item.state = "needs_confirm", "needs_confirm"
-      end
       seen[first.hc_book_id] = item
     end
   end
@@ -135,7 +139,7 @@ function Matcher:matchAll(book_ids)
       table.insert(items, item)
     end
   end
-  markDuplicates(items)
+  self:markDuplicates(items)
   self.store:transaction(function()
     for _, item in ipairs(items) do
       self.store:savePlanItem(item)

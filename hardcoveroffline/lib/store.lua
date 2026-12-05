@@ -2,11 +2,13 @@ local DataStorage = require("datastorage")
 local SQ3 = require("lua-ljsqlite3/init")
 local json = require("json")
 
-local Store = {}
+local Store = {
+  -- An action that failed this many times stays failed and waits in "Needs attention".
+  MAX_ATTEMPTS = 5,
+}
 
-local ATTENTION_STATES = "'unlinked', 'needs_confirm', 'no_pages', 'conflict', 'error'"
-local REVIEW_STATES = "'new', 'matched', 'unlinked', 'needs_confirm'"
-local JSON_FIELDS = { payload = true, sent_payload = true, remote_before = true, remote_seen = true, candidates = true }
+local JSON_FIELDS = { payload = true, sent_payload = true, remote_before = true, remote_seen = true, candidates = true,
+  remote = true, suggest_params = true }
 
 local conn
 local statements = {}
@@ -62,6 +64,10 @@ end
 
 local function run(sql, ...)
   prepared(sql):bind(...):step()
+end
+
+function Store.lastInsertId()
+  return toLua(conn:rowexec("SELECT last_insert_rowid()"))
 end
 
 local function encode(value)
@@ -142,22 +148,49 @@ function Store:bookByMd5(md5)
   return queryRow("SELECT * FROM book WHERE md5 = ?", md5)
 end
 
+function Store:setSidecarStatus(book_id, status)
+  run("UPDATE book SET sidecar_status = ? WHERE id = ?", status, book_id)
+end
+
+-- has_sent: something of the link reached Hardcover. status_sent: a status did, so remote_seen is a baseline the
+-- plugin itself set; before that the shelf may hold the user's own changes from the website. sent_at stays when a
+-- changed payload puts a sent action back in the queue.
 function Store:activeLink(book_id)
-  return queryRow("SELECT * FROM link WHERE book_id = ? AND active = 1", book_id)
+  return queryRow([[
+    SELECT link.*,
+      EXISTS(SELECT 1 FROM action WHERE action.link_id = link.id AND action.sent_at IS NOT NULL) AS has_sent,
+      EXISTS(SELECT 1 FROM action WHERE action.link_id = link.id AND action.sent_at IS NOT NULL
+        AND action.type = 'status') AS status_sent
+    FROM link WHERE book_id = ? AND active = 1
+  ]], book_id)
+end
+
+function Store:linkHasSent(book_id)
+  local link = self:activeLink(book_id)
+  return link ~= nil and link.has_sent == 1
+end
+
+function Store:activeHcBookIds()
+  return queryRows("SELECT book_id, hc_book_id FROM link WHERE active = 1")
 end
 
 -- Relinking before anything was sent is local only: unsent actions move to the new link, the old ones are superseded.
+-- After a send it would leave the old book's history on Hardcover (ARCHITECTURE §6, v2): nil and "sent".
 function Store:setLink(book_id, link)
-  local link_id
+  local link_id, err
   self:transaction(function()
     local old = self:activeLink(book_id)
+    if old and old.has_sent == 1 then
+      err = "sent"
+      return
+    end
     run("UPDATE link SET active = 0 WHERE book_id = ? AND active = 1", book_id)
     run([[
       INSERT INTO link(book_id, hc_book_id, hc_edition_id, edition_pages, method, confirmed, user_book_id,
         created_shelf, created_at, title, edition_label) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ]], book_id, link.hc_book_id, link.hc_edition_id, link.edition_pages, link.method, bool(link.confirmed),
       link.user_book_id, bool(link.created_shelf), os.time(), link.title, link.edition_label)
-    link_id = toLua(conn:rowexec("SELECT last_insert_rowid()"))
+    link_id = Store.lastInsertId()
     if old then
       run([[
         INSERT INTO action(book_id, link_id, read_no, type, key, payload, occurred_at, source)
@@ -167,7 +200,7 @@ function Store:setLink(book_id, link)
       run("UPDATE action SET state = 'superseded' WHERE link_id = ? AND state IN ('pending', 'failed')", old.id)
     end
   end)
-  return link_id
+  return link_id, err
 end
 
 -- Changing the edition keeps the link: a new link would send every sent day again.
@@ -179,10 +212,11 @@ function Store:updateLink(link_id, link)
 end
 
 -- remote_before keeps the shelf as it was before the plugin touched it; {} means the book was not there.
+-- user_book_id follows the shelf: a book removed on the website is inserted again, not updated by a dead id.
 function Store:saveRemote(link_id, user_book, created_shelf)
   run([[
     UPDATE link SET remote_seen = ?, remote_before = coalesce(remote_before, ?),
-      user_book_id = coalesce(?, user_book_id), created_shelf = max(created_shelf, ?)
+      user_book_id = ?, created_shelf = max(created_shelf, ?)
     WHERE id = ?
   ]], encode(user_book), encode(user_book or {}), user_book and user_book.id, bool(created_shelf), link_id)
 end
@@ -235,8 +269,8 @@ function Store:markFailed(action_id, err)
 end
 
 -- A failed action goes back to the queue at the start of a run until it has used up its attempts.
-function Store:retryFailed(max_attempts)
-  run("UPDATE action SET state = 'pending' WHERE state = 'failed' AND attempts < ?", max_attempts)
+function Store:retryFailed()
+  run("UPDATE action SET state = 'pending' WHERE state = 'failed' AND attempts < ?", self.MAX_ATTEMPTS)
 end
 
 function Store:setActionState(action_id, state)
@@ -247,82 +281,16 @@ function Store:actionsInState(state)
   return queryRows("SELECT * FROM action WHERE state = ?", state)
 end
 
--- What the engine may send now: a book the user decided (a status action on its link) or one the shelf already
--- agrees with. A conflict or a shared Hardcover book waits for the user's choice.
-local SENDABLE = [[
-  FROM action JOIN link ON link.id = action.link_id JOIN book ON book.id = action.book_id
-    LEFT JOIN plan_item ON plan_item.book_id = action.book_id
-  WHERE action.state = 'pending' AND link.active = 1 AND link.confirmed = 1
-    AND coalesce(plan_item.state, 'new') NOT IN ('conflict', 'needs_confirm')
-    AND (plan_item.state = 'in_sync'
-      OR EXISTS(SELECT 1 FROM action decided WHERE decided.link_id = link.id AND decided.type = 'status'))
-]]
-
-function Store:pendingBooks()
-  return queryRows("SELECT DISTINCT book.id, book.title " .. SENDABLE .. " ORDER BY book.title")
-end
-
-function Store:pendingCount()
-  return queryRow("SELECT count(*) AS count " .. SENDABLE).count
-end
-
-function Store:hasSuccessfulRun()
-  return queryRow("SELECT 1 AS ok FROM sync_run WHERE result = 'ok' LIMIT 1") ~= nil
-end
-
-function Store:startRun()
-  run("INSERT INTO sync_run(started_at) VALUES(?)", os.time())
-  return toLua(conn:rowexec("SELECT last_insert_rowid()"))
-end
-
-function Store:finishRun(run_id, result, sent, failed)
-  run("UPDATE sync_run SET finished_at = ?, result = ?, sent = ?, failed = ? WHERE id = ?",
-    os.time(), result, sent, failed, run_id)
-end
-
-function Store:planItem(book_id)
-  return queryRow("SELECT * FROM plan_item WHERE book_id = ?", book_id)
-end
-
-function Store:savePlanItem(item)
-  local stmt = prepared([[
-    INSERT OR REPLACE INTO plan_item(book_id, state, candidates, suggest_status, suggest_reason, status,
-      started_at, finished_at, rating, daily, decided_at)
-    VALUES(:book_id, :state, :candidates, :suggest_status, :suggest_reason, :status,
-      :started_at, :finished_at, :rating, :daily, :decided_at)
-  ]])
-  local values = {}
-  for k, v in pairs(item) do
-    values[k] = JSON_FIELDS[k] and encode(v) or v
-  end
-  values.state = values.state or "new"
-  values.daily = item.daily ~= nil and bool(item.daily and item.daily ~= 0) or nil -- read back as 0/1
-  stmt:bindkv(values):step()
-end
-
-function Store:attention()
-  return queryRows(([[
-    SELECT book.*, plan_item.state AS plan_state,
-      EXISTS(SELECT 1 FROM action WHERE action.book_id = book.id AND action.state = 'failed') AS has_failed
-    FROM book LEFT JOIN plan_item ON plan_item.book_id = book.id
-    WHERE plan_item.state IN (%s) OR has_failed
-    ORDER BY book.title
-  ]]):format(ATTENTION_STATES))
-end
-
--- Books the wizard still has to show, most recently opened first.
-function Store:reviewItems()
-  return queryRows(([[
-    SELECT plan_item.*, book.title, book.authors, book.md5, book.source, book.last_open
-    FROM plan_item JOIN book ON book.id = plan_item.book_id
-    WHERE plan_item.state IN (%s)
-    ORDER BY book.last_open DESC
-  ]]):format(REVIEW_STATES))
-end
-
 -- The book's history: every action of every link, newest first.
 function Store:bookActions(book_id)
   return queryRows("SELECT * FROM action WHERE book_id = ? ORDER BY occurred_at DESC, id DESC", book_id)
+end
+
+-- Plan items, the queue and runs: what the screens read. Same connection and helpers, split for size.
+Store.queryRow, Store.queryRows, Store.run, Store.prepared, Store.encode, Store.bool, Store.JSON_FIELDS =
+  queryRow, queryRows, run, prepared, encode, bool, JSON_FIELDS
+for name, fn in pairs(require("hardcoveroffline/lib/store/plan")) do
+  Store[name] = fn
 end
 
 return Store
