@@ -1,6 +1,6 @@
 # Hardcover Offline Sync – канон проекта
 
-Плагин KOReader: офлайн-журнал чтения и редкая пачечная синхронизация с Hardcover. Архитектура – `design/ARCHITECTURE.md`, макет – `design/wizard-mockup.html`. Основан на `Billiam/hardcoverapp.koplugin` (remote `billiam`). PR автору идут из отдельного форка `~/Personal/hardcoverapp.koplugin`, здесь только своя работа.
+Плагин KOReader: офлайн-журнал чтения и редкая пачечная синхронизация с Hardcover. Архитектура – `design/ARCHITECTURE.md`, макеты всех экранов – `design/index.html`. Основан на `Billiam/hardcoverapp.koplugin` (remote `billiam`). PR автору идут из отдельного форка `~/Personal/hardcoverapp.koplugin`, здесь только своя работа.
 
 Целевое железо задаёт все правила ниже: PocketBook 634, одноядерный ARM около 1 ГГц, 512 МБ памяти на всю систему, ч/б e-ink, где каждая перерисовка видна глазом. Пользователь читает книгу, плагин в это время не должен быть заметен.
 

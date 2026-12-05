@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Синхронизация</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Serif:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit.css">
+</head>
+<body class="mock">
+
+<div class="device" id="device"></div>
+
+<aside class="side">
+  <h2>Меню и синхронизация</h2>
+  <p class="lead">v1, после первой синхронизации. Месяц без сети, потом Wi-Fi. Названия книг реальные, состав записей и данные Hardcover условные.</p>
+  <ol id="nav"></ol>
+  <div class="note" id="note"></div>
+  <p class="legend">Пункты меню, кнопки и переключатели кликабельны. Стрелки ← → листают экраны. <a href="../index.html">Все макеты</a></p>
+</aside>
+
+<script src="kit.js"></script>
+<script>
+const { titlebar, buttons, item, overlay, dialog, spin, sending } = Kit;
+
+// [title, records, sent, what, reason]; 58 records over 6 books, 51 sent.
+const RUN = [
+  ["Сады Луны", 25, 19, "статус «Прочитано», 24 дн.", "3 дн. пропущены: на Hardcover уже дальше. 3 дн. не ушли: пропала сеть"],
+  ["Возвращение Синей Бороды", 13, 12, "статус «Читаю», 12 дн.", "Статус на Hardcover изменён после прошлой синхронизации – нужен выбор"],
+  ["Имя ветра", 7, 7, "7 цитат"],
+  ["Острова в Эмбердарке", 5, 5, "оценка, 4 цитаты"],
+  ["Страхи мудреца. Том 2", 5, 5, "5 цитат"],
+  ["Огни Декабрины", 3, 3, "оценка, 2 цитаты"],
+];
+const TOTAL = RUN.reduce((s, r) => s + r[1], 0), SENT = RUN.reduce((s, r) => s + r[2], 0);
+const SKIPPED = 4, FAILED = TOTAL - SENT - SKIPPED;
+
+const ATTENTION = [
+  ["Возвращение Синей Бороды", "Статус на Hardcover: «Брошено», здесь «Читаю»", "Выбрать", "link:wizard.html"],
+  ["Сады Луны", "3 записи не отправлены: пропала сеть", "История", "go:7"],
+  ["Имя ветра", "Издание без числа страниц, 13 дн. ждут", "Издание", "link:wizard.html"],
+  ["Страхи мудреца. Том 1", "Совпадение по названию не подтверждено", "Проверить", "link:wizard.html"],
+];
+
+const HISTORY = [
+  ["Статус «Читаю»", "04.12", "✓ 05.12"],
+  ["Прогресс, 2 дн.", "04-05.12", "✓ 05.12"],
+  ["Прогресс, 3 дн.", "06-08.12", "пропущено"],
+  ["Прогресс, 18 дн.", "09.12-07.01", "✓ 12.01"],
+  ["Прогресс, 3 дн.", "08-10.01", "ошибка"],
+  ["Статус «Прочитано»", "10.01", "✓ 12.01"],
+];
+
+const settings = { isbn: true, prompt: true, days: 30 };
+let spinDays = null;
+
+const ICONS = [
+  `<path d="M7 3h10v18l-5-4-5 4z"/>`,
+  `<path d="M3 19l5-14 5 14M5 14h6M15 12c1-2 6-2 6 1v6m0-3c-2-1-6-1-6 2s5 2 6-1"/>`,
+  `<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/>`,
+  `<path d="M14 6a4 4 0 0 0 5 5l-9 9-3-3 9-9a4 4 0 0 1-2-2z"/>`,
+  `<circle cx="10" cy="10" r="6"/><path d="M15 15l6 6"/>`,
+  `<path d="M4 6h16M4 12h16M4 18h16"/>`,
+];
+
+const menuRow = ({ t, r = "", act, arrow, check, off, head, sep }) => head
+  ? `<div class="mi head">${t}</div>`
+  : `<div class="mi ${off ? "off" : ""} ${sep ? "sep" : ""}" ${act ? `data-act="${act}"` : ""}>
+      ${check === undefined ? "" : `<span class="check ${check ? "on" : ""}"></span>`}
+      <span class="grow">${t}</span><span class="r">${r}</span>${arrow ? `<span class="arrow">›</span>` : ""}</div>`;
+
+const menu = (path, rows, back = true) => `<div class="tabs">${ICONS.map((d, i) => `<span class="${i === 3 ? "on" : ""}"><svg viewBox="0 0 24 24">${d}</svg></span>`).join("")}</div>
+  <div class="menu">${path ? `<div class="menu-path">${path}</div>` : ""}${rows.map(menuRow).join("")}</div>
+  <div class="menu-foot"><button class="icon-btn" data-act="back" ${back ? "" : "disabled"} aria-label="Назад">‹</button><span>1 / 1</span><span class="tiny">14:32</span></div>`;
+
+const renderMain = () => menu("Инструменты", [
+  { t: "Статистика чтения", arrow: true },
+  { t: "Hardcover", r: `${TOTAL} записей ждут`, arrow: true, act: "go:1" },
+  { t: "Синхронизация прогресса", arrow: true },
+  { t: "Терминал" },
+  { t: "Ещё инструменты", arrow: true },
+], false);
+
+const renderHardcover = () => menu("Инструменты › Hardcover", [
+  { t: "Синхронизировать", r: `${TOTAL} записей`, act: "go:3" },
+  { t: `Требует внимания (${ATTENTION.length})`, arrow: true, act: "go:6" },
+  { t: "Мастер", r: "новых книг нет", act: "link:wizard.html" },
+  { t: "Импорт PocketBook", r: "один раз", act: "link:pocketbook-import.html", sep: true },
+  { t: "Текущая книга: Сады Луны", head: true },
+  { t: "Привязка", r: "Сады Луны", arrow: true },
+  { t: "Статус", r: "Читаю", arrow: true },
+  { t: "Оценка", r: "–", arrow: true },
+  { t: "История книги", arrow: true, act: "go:7", sep: true },
+  { t: "Настройки", arrow: true, act: "go:2" },
+]);
+
+const renderSettings = () => menu("Hardcover › Настройки", [
+  { t: "Совпадения по ISBN принимать без вопросов", check: settings.isbn, act: "toggle:isbn" },
+  { t: "Порог «Брошено»", r: `${settings.days} дней`, arrow: true, act: "sub:threshold" },
+  { t: "Предлагать отправку при подключении к Wi-Fi", check: settings.prompt, act: "toggle:prompt" },
+  { t: "Спрашивать перед отправкой", r: "всегда", check: true, off: true, sep: true },
+  { t: "Токен Hardcover", r: "задан", arrow: true },
+]);
+
+const renderThreshold = () => spin({
+  title: "Порог «Брошено»", value: spinDays, act: "days", min: spinDays === 7, max: spinDays === 180,
+  hint: "дней без открытия. Начатая книга, которую не открывали дольше, предлагается как «Брошено»",
+  buttonRows: buttons([["По умолчанию: 30", "days:reset"]]) + buttons([["Отмена", "subclose"], ["Применить", "days:apply", "primary"]]),
+});
+
+function readerPage() {
+  const lines = Array.from({ length: 34 }, (_, i) => {
+    const end = i % 9 === 8, start = i % 9 === 0;
+    return `<i class="${start ? "indent" : ""}" style="${end ? "width:55%" : ""}"></i>`;
+  }).join("");
+  return `<div class="reader">${lines}</div><div class="reader-foot"><span>Сады Луны</span><span>412 / 1746</span><span>14:32</span></div>`;
+}
+
+const renderConfirm = () => readerPage() + overlay(dialog("",
+  `<p class="dialog-text">Hardcover: ${TOTAL} записей по ${RUN.length} книгам. Отправить?</p>
+   <div class="tiny center">Wi-Fi подключён. Около минуты, остановить можно в любой момент.</div>`,
+  buttons([["Позже", "close"], ["Отправить", "next", "primary"]])));
+
+const renderSending = () => sending({
+  head: `3 из ${RUN.length} книг`, pct: 52,
+  sub: "Осталось около 30 секунд. Остановить можно в любой момент: неотправленное останется в журнале до следующей синхронизации.",
+  rows: RUN.map(([t, , , what], i) => [t, i < 2 ? what : i === 2 ? "цитаты: 4 из 7" : "в очереди", i < 2 ? "✓" : i === 2 ? "…" : ""]),
+});
+
+const renderResult = () => titlebar("Синхронизация", "12.01, 14:33", { back: false }) + `
+  <div class="body">
+    <div class="box pad"><div class="kv">
+      <span>Отправлено</span><b>${SENT} из ${TOTAL}</b>
+      <span>Пропущено: на Hardcover уже так или новее</span><b>${SKIPPED}</b>
+      <span>Не отправлено: ошибка, уйдут в следующий раз</span><b>${FAILED}</b>
+    </div></div>
+    <div class="list">${RUN.map(([t, total, sent, what, why]) =>
+      item(t, why || what, `${sent} / ${total}`, why ? "go:6" : "")).join("")}</div>
+  </div>` + buttons([["Закрыть", "close"], [`Требует внимания (${ATTENTION.length})`, "next", "primary"]]);
+
+const renderAttention = () => titlebar("Требует внимания", `${ATTENTION.length} книги`) + `
+  <div class="body">
+    <div class="tiny">Последняя синхронизация: 12.01, отправлено ${SENT} из ${TOTAL}.</div>
+    <div class="list">${ATTENTION.map(([t, why, label, act]) => `
+      <div class="item" data-act="${act}"><div class="grow"><div class="t">${t}</div><div class="tiny">${why}</div></div>
+        <button class="chip">${label}</button></div>`).join("")}
+    </div>
+  </div>` + buttons([["Закрыть", "close"], ["Синхронизировать", "go:3", "primary"]]);
+
+const renderHistory = () => titlebar("История книги", "Сады Луны") + `
+  <div class="body">
+    <div class="box match">
+      <div class="cover sm">Сады Луны</div>
+      <div class="grow">
+        <div class="label">Привязка</div>
+        <div class="strong">Сады Луны <span class="tiny">2004</span></div>
+        <div class="tiny">Электронная книга, рус. · 497 стр. · с 05.12</div>
+      </div>
+    </div>
+    <div class="list">${HISTORY.map(([what, when, result]) => item(what, when, result)).join("")}</div>
+    <div class="box toggle off">
+      <div><div class="strong">Перепривязать</div><div class="tiny">По книге уже есть отправленные записи. Перепривязка с переотправкой – v2</div></div>
+    </div>
+  </div>` + buttons([["Назад", "back"], ["Повторить 3 записи", "go:3", "primary"]]);
+
+Kit.start({
+  screens: [
+    { key: "main", name: "Меню KOReader: Инструменты" },
+    { key: "hardcover", name: "Меню Hardcover" },
+    { key: "settings", name: "Настройки" },
+    { key: "confirm", name: "Вопрос при подключении Wi-Fi" },
+    { key: "sending", name: "Отправка" },
+    { key: "result", name: "Результат" },
+    { key: "attention", name: "Требует внимания" },
+    { key: "history", name: "История книги" },
+  ],
+  views: {
+    main: renderMain, hardcover: renderHardcover, settings: renderSettings, threshold: renderThreshold,
+    confirm: renderConfirm, sending: renderSending, result: renderResult, attention: renderAttention, history: renderHistory,
+  },
+  subs: { threshold: { name: "Порог «Брошено» (из настроек)", host: "settings", overlay: true } },
+  notes: {
+    main: [
+      "Плагин живёт во вкладке «Инструменты» главного меню. Справа от пункта – сколько записей ждёт отправки.",
+      "Положение пункта и соседние пункты условные.",
+    ],
+    hardcover: [
+      "Новые пункты v1: «Синхронизировать», «Требует внимания (N)», «Мастер», «Импорт PocketBook».",
+      "«Импорт PocketBook» виден только на PocketBook и только до первого импорта. «Мастер» открывается сам на новые книги, пункт нужен для повтора.",
+      "Подменю трекинга удалено: живой отправки во время чтения больше нет. Статус и оценка текущей книги пишутся в журнал и уходят при синхронизации.",
+    ],
+    settings: [
+      "Настроек частоты трекинга, «всегда синхронизировать» и автовключения Wi-Fi больше нет.",
+      "«Спрашивать перед отправкой» показан выключенным для изменения: в v1 без вопроса не уходит ничего.",
+      "Отключить можно только сам вопрос при подключении. Тогда отправка – только из меню.",
+    ],
+    threshold: ["Штатный SpinWidget. Порог влияет на предложение статуса в мастере: начатая книга без открытий дольше порога – «Брошено»."],
+    confirm: [
+      "Вопрос появляется при NetworkConnected, если есть неотправленное. Wi-Fi, включённый вне KOReader, события не даёт, поэтому та же проверка стоит на выходе из сна и открытии книги.",
+      "Тот же вопрос показывает пункт «Синхронизировать». Мастер открывается вместо него, только если есть новые книги.",
+      "«Позже» ничего не теряет: записи лежат в журнале на читалке.",
+    ],
+    sending: [
+      "По книгам, внутри книги строго по порядку: статус, чтение, дни по возрастанию, оценка, цитаты. Темп 1 запрос в секунду, 58 записей – около минуты.",
+      "«Остановить» закрывает запуск как прерванный, неотправленное остаётся в журнале. «Готово» станет активной по окончании.",
+    ],
+    result: [
+      "Три исхода: отправлено, пропущено (на сервере уже так или дальше, прогресс двигается только вперёд), ошибка (уйдёт в следующий раз).",
+      "Тап по строке с причиной открывает «Требует внимания».",
+    ],
+    attention: [
+      "Список в меню, своей таблицы у экрана нет: книги без подтверждённой привязки, без числа страниц, с конфликтом и с ошибками отправки.",
+      "Тап по книге открывает ту же карточку мастера, у «Сады Луны» – историю книги.",
+      "Конфликт статуса не решается сам: на сервере статус менялся после прошлой синхронизации, выбирает пользователь.",
+    ],
+    history: [
+      "История – строки журнала по книге: что, за какие даты, когда отправлено.",
+      "v1: перепривязка только для книг без отправленных записей. Здесь записи уже есть, поэтому перепривязка недоступна до v2.",
+    ],
+  },
+  onAct(name, arg) {
+    if (name === "toggle") { settings[arg] = !settings[arg]; return true; }
+    if (name === "sub" && arg === "threshold") { spinDays = settings.days; return false; }
+    if (name !== "days") return false;
+    if (arg === "up") spinDays = Math.min(spinDays + 1, 180);
+    if (arg === "down") spinDays = Math.max(spinDays - 1, 7);
+    if (arg === "reset") spinDays = 30;
+    if (arg === "apply") { settings.days = spinDays; Kit.state.sub = null; }
+    return true;
+  },
+});
+</script>
+</body>
+</html>

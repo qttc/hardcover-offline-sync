@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мастер синхронизации</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Serif:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit.css">
+</head>
+<body class="mock">
+
+<div class="device" id="device"></div>
+
+<aside class="side">
+  <h2>Мастер первой синхронизации</h2>
+  <p class="lead">v1, поток KOReader. Одна книга – один экран. Данные KOReader реальные (на 05.12), данные Hardcover условные: названия, издания, страницы.</p>
+  <ol id="nav"></ol>
+  <div class="note" id="note"></div>
+  <p class="legend">Кнопки на экране кликабельны: статус, оценка, прогресс по дням, «Другая книга», «Издание». Стрелки ← → листают экраны. <a href="../index.html">Все макеты</a></p>
+</aside>
+
+<script src="kit.js"></script>
+<script src="card.js"></script>
+<script>
+const { titlebar, buttons, item, sending, state } = Kit;
+
+const BOOKS = [
+  { title: "Огни Декабрины", author: "Брендон Сандерсон", rating: 4,
+    read: 926, pages: 977, start: "25.10", end: "03.11", days: 8, minutes: 350, last: "03.11",
+    suggest: "read", why: "95% страниц, книга сменилась на следующую",
+    hc: { title: "Огни Декабрины", year: 2025, edition: "Электронная книга, рус.", pages: 384, method: "isbn" } },
+  { title: "Острова в Эмбердарке", author: "Брендон Сандерсон",
+    read: 1004, pages: 1031, start: "03.11", end: "12.11", days: 10, minutes: 430, last: "12.11",
+    suggest: "read", why: "97% страниц",
+    hc: { title: "Острова в Эмбердарке", year: 2025, edition: "Электронная книга, рус.", pages: 448, method: "title" } },
+  { title: "Имя ветра", author: "Патрик Ротфусс", rating: 5,
+    read: 1915, pages: 1950, start: "12.11", end: "24.11", days: 13, minutes: 730, last: "24.11",
+    suggest: "read", why: "98% страниц",
+    hc: { title: "Имя ветра", year: 2007, edition: "Без издания", pages: null, method: "linked" } },
+  { title: "Страхи мудреца. Том 1", author: "Патрик Ротфусс",
+    read: 1678, pages: 1710, start: "24.11", end: "29.11", days: 6, minutes: 533, last: "29.11",
+    suggest: "read", why: "98% страниц",
+    hc: { title: "Имя ветра", year: 2007, edition: "Без издания", pages: 862, method: "linked" },
+    wrongLink: "Привязана к «Имя ветра», первой книге серии. Похоже на ошибку старой автопривязки по названию.",
+    fix: { title: "Страхи мудреца. Книга 1", year: 2011, edition: "Электронная книга, рус.", pages: 704 },
+    candidates: [
+      ["Страхи мудреца. Книга 1", "Патрик Ротфусс · 2011", "704 стр.", true],
+      ["Страхи мудреца", "Патрик Ротфусс · 2011", "1008 стр."],
+      ["Имя ветра", "Патрик Ротфусс · 2007", "862 стр."],
+    ] },
+  { title: "Страхи мудреца. Том 2", author: "Патрик Ротфусс", rating: 4.5,
+    read: 1582, pages: 1622, start: "29.11", end: "04.12", days: 6, minutes: 525, last: "04.12",
+    suggest: "read", why: "97,5% страниц",
+    hc: { title: "Страхи мудреца", year: 2011, edition: "Электронная книга, рус.", pages: 1008, method: "title" } },
+  { title: "Возвращение Синей Бороды", author: "Виктор Пелевин",
+    read: 281, pages: 628, start: "01.10", end: null, days: 15, minutes: 188, last: "25.10",
+    suggest: "dnf", why: "45%, не открывалась 41 день",
+    hc: { title: "Возвращение Синей Бороды", year: 2025, edition: "Электронная книга", pages: 320, method: "isbn" } },
+  { title: "Сады Луны", author: "Стивен Эриксон",
+    read: 25, pages: 1746, start: "04.12", end: null, days: 2, minutes: 12, last: "05.12",
+    suggest: "reading", why: "открывалась вчера",
+    hc: { title: "Сады Луны", year: 2004, edition: "Электронная книга, рус.", pages: 497, method: "linked" } },
+].map(b => ({ ...b, src: "ko" }));
+const books = BOOKS.map(Card.initial);
+let isbnAuto = true;
+
+const sendable = () => BOOKS.filter((b, i) => !Card.blocked(b, books[i]));
+// ISBN auto-accept skips the card only when the suggestion is Read (ARCHITECTURE, section 7).
+const autoAccepted = () => BOOKS.filter(b => b.hc.method === "isbn" && b.suggest === "read").length;
+
+function renderStart() {
+  const count = k => BOOKS.filter(b => b.suggest === k).length;
+  return titlebar("Первая синхронизация", "Hardcover", { back: false }) + `
+  <div class="body">
+    <div class="center lead-in">
+      <div class="big">${BOOKS.length} книг с историей чтения в KOReader</div>
+      <div class="muted">Пройдём по каждой: совпадение на Hardcover, статус, даты, оценка. В конце всё уйдёт одной пачкой.</div>
+    </div>
+    <div class="box pad"><div class="kv">
+      <span>Прочитано</span><b>${count("read")}</b>
+      <span>Брошено</span><b>${count("dnf")}</b>
+      <span>Читаю сейчас</span><b>${count("reading")}</b>
+    </div></div>
+    <div class="box pad"><div class="kv">
+      <span>Совпадение по ISBN</span><b>${BOOKS.filter(b => b.hc.method === "isbn").length}</b>
+      <span>Привязаны в старом плагине – проверить</span><b>${BOOKS.filter(b => b.hc.method === "linked").length}</b>
+      <span>По названию – нужно подтвердить</span><b>${BOOKS.filter(b => b.hc.method === "title").length}</b>
+    </div></div>
+    <div class="box toggle" data-act="isbn">
+      <div><div class="strong">Совпадения по ISBN принимать без вопросов</div>
+        <div class="tiny">${isbnAuto ? `Останется ${BOOKS.length - autoAccepted()} экранов из ${BOOKS.length}. Пропускается только «Прочитано»` : `Все ${BOOKS.length} экранов`}</div></div>
+      <span class="check ${isbnAuto ? "on" : ""}"></span>
+    </div>
+    <div class="tiny">Книги, которые на Hardcover уже в том же состоянии, мастер пропускает. Библиотека PocketBook импортируется отдельно.</div>
+  </div>` + buttons([["Позже", "close"], ["Начать", "next", "primary"]]);
+}
+
+function renderSummary() {
+  const ok = sendable();
+  const days = ok.reduce((sum, b) => sum + (books[BOOKS.indexOf(b)].daily ? b.days : 0), 0);
+  const rated = ok.filter(b => books[BOOKS.indexOf(b)].rating).length;
+  const rows = BOOKS.map((b, i) => {
+    const s = books[i];
+    if (Card.blocked(b, s)) return item(b.title, s.skip ? "пропущена" : "не подтверждено совпадение", "–", `go:${i + 1}`, "off");
+    const dates = b.start + (s.status === "read" ? " – " + Card.finish(b) : "");
+    const right = [s.daily ? b.days + " дн." : "", s.rating ? "оценка " + Kit.num(s.rating) : ""].filter(Boolean).join("<br>");
+    return item(b.title, `${Card.STATUS_NAME[s.status]} · ${dates}`, right, `go:${i + 1}`);
+  }).join("");
+  return titlebar("Сводка", "перед отправкой") + `
+  <div class="body">
+    <div class="box pad"><div class="kv">
+      <span>Книг</span><b>${ok.length} из ${BOOKS.length}</b>
+      <span>Записей прогресса по дням</span><b>${days}</b>
+      <span>Оценок</span><b>${rated}</b>
+      <span>Запросов к Hardcover, примерно</span><b>${days + ok.length * 3}</b>
+    </div></div>
+    <div class="list">${rows}</div>
+  </div>` + buttons([["Назад", "prev"], ["Отправить", "next", "primary", !ok.length]]);
+}
+
+const renderSending = () => sending({
+  head: "4 из 7 книг", pct: 58,
+  sub: "Осталось меньше минуты. Остановить можно в любой момент: неотправленное останется в журнале до следующей синхронизации.",
+  rows: BOOKS.map((b, i) => [b.title,
+    i < 3 ? `статус, даты, ${b.days} дн.` : i === 3 ? "прогресс по дням: 4 из 6" : "в очереди",
+    i < 3 ? "✓" : i === 3 ? "…" : ""]),
+});
+
+Kit.start({
+  screens: [
+    { key: "start", name: "Старт" },
+    ...BOOKS.map((b, i) => ({ key: "book", i, name: "Книга: " + b.title })),
+    { key: "summary", name: "Сводка" },
+    { key: "sending", name: "Отправка" },
+  ],
+  views: { start: renderStart, summary: renderSummary, sending: renderSending, ...Card.views(BOOKS, books) },
+  subs: Card.SUBS,
+  notes: {
+    start: [
+      "Первый запуск: книги из статистики KOReader. Библиотека PocketBook импортируется отдельно и один раз, это свой макет.",
+      "Книги, у которых состояние на Hardcover уже совпадает с локальным, получают in_sync и в мастер не попадают.",
+      "Сеть нужна в начале для поиска совпадений и в конце для отправки. Решения сохраняются на читалке сразу: мастер можно прервать и продолжить с той же карточки.",
+      "«ISBN без вопросов» пропускает карточку, только если предложено «Прочитано»: автоматическое «Брошено» без просмотра портит полку. Здесь это «Огни Декабрины».",
+    ],
+    book: [
+      "Сверху книга как в KOReader: прогресс, дни, время. Ниже совпадение на Hardcover и как оно найдено.",
+      "Совпадение по названию помечено пунктиром: «Дальше» закрыто до «Это она» или выбора другой книги.",
+      "v1: вместо обложки рамка с названием. Обложки – отдельные запросы и память ради декора, они в v2.",
+      "Оценка – поле, тап открывает SpinWidget с шагом 0,5. Звёзды с половинками – v2.",
+      "Ошибочную привязку («Страхи мудреца. Том 1») можно сменить здесь: по книге ещё ничего не отправлено. Перепривязка после отправки – v2.",
+      "«Прогресс по дням» отправит по записи на каждый день чтения с прошлой датой.",
+    ],
+    ...Card.NOTES,
+    summary: [
+      "Что уйдёт на Hardcover одной пачкой. Тап по строке возвращает к книге.",
+      "Неподтверждённые и пропущенные книги не отправляются и попадают в «Требует внимания».",
+    ],
+    sending: [
+      "Экран движка, тот же, что при обычной синхронизации. 7 книг: 60 дней и до 3 запросов на книгу, около 80 запросов. Темп 1 запрос в секунду – полторы минуты.",
+      "«Остановить» закрывает запуск, неотправленное остаётся в журнале. Повторный запуск досылает остаток без дублей.",
+      "После отправки – результат и «Требует внимания», они в макете «Синхронизация».",
+    ],
+  },
+  onAct(name, arg, sc) {
+    if (name === "isbn") { isbnAuto = !isbnAuto; return true; }
+    return sc.key === "book" && Card.act(name, arg, books[sc.i]);
+  },
+});
+</script>
+</body>
+</html>

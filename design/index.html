@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Макеты Hardcover Sync</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Serif:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mockups/kit.css">
+<style>
+  main { max-width: 960px; margin: 0 auto; padding: 40px var(--s4); }
+  h1 { font: 700 26px "Noto Serif"; margin: 0 0 var(--s2); }
+  .intro a { color: var(--ink); }
+  .intro { color: var(--g1); margin: 0 0 32px; max-width: 640px; line-height: 1.5; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 32px var(--s5); }
+  .flow { color: var(--ink); text-decoration: none; display: block; }
+  .shot { width: 268px; height: 362px; overflow: hidden; outline: 7px solid #2b2b2b; background: var(--paper); margin: 7px 7px var(--s4); }
+  .shot iframe { width: 536px; height: 724px; border: 0; transform: scale(.5); transform-origin: 0 0; pointer-events: none; }
+  .flow h2 { font-size: 17px; margin: 0 0 2px; }
+  .flow:hover h2 { text-decoration: underline; }
+  .stage { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--g1); }
+  .flow p { margin: var(--s1) 0 0; font-size: 14px; line-height: 1.45; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hardcover Offline Sync: макеты</h1>
+  <p class="intro">Экраны плагина KOReader в масштабе PocketBook 634 (половина от 1072x1448). Общий набор компонентов – <code>mockups/kit.css</code>. Архитектура – <a href="ARCHITECTURE.md">ARCHITECTURE.md</a>.</p>
+  <div class="gallery">
+    <a class="flow" href="mockups/wizard.html">
+      <div class="shot"><iframe src="mockups/wizard.html#thumb=1" title="Мастер" loading="lazy" tabindex="-1"></iframe></div>
+      <span class="stage">v1 · первый запуск</span>
+      <h2>Мастер первой синхронизации</h2>
+      <p>7 книг KOReader: совпадение, статус, даты, оценка, сводка и отправка.</p>
+    </a>
+    <a class="flow" href="mockups/sync.html">
+      <div class="shot"><iframe src="mockups/sync.html#thumb=3" title="Синхронизация" loading="lazy" tabindex="-1"></iframe></div>
+      <span class="stage">v1 · каждый раз</span>
+      <h2>Меню и синхронизация</h2>
+      <p>Меню Hardcover, настройки, вопрос при Wi-Fi, отправка, результат, «Требует внимания», история книги.</p>
+    </a>
+    <a class="flow" href="mockups/pocketbook-import.html">
+      <div class="shot"><iframe src="mockups/pocketbook-import.html#thumb=0" title="Импорт PocketBook" loading="lazy" tabindex="-1"></iframe></div>
+      <span class="stage">v1.5 · один раз</span>
+      <h2>Импорт библиотеки PocketBook</h2>
+      <p>39 книг из штатной читалки: карточки без прогресса по дням, сводка, итог.</p>
+    </a>
+  </div>
+</main>
+</body>
+</html>
