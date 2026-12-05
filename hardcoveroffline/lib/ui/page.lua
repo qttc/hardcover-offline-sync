@@ -92,21 +92,36 @@ function Page:redrawButton(button, text, enabled)
   UIManager:setDirty(self, "ui", region)
 end
 
-local function askQuery(menu, query, on_search)
+local askQuery
+
+-- The search entry heads the list: the title bar icon alone is hard to see on e-ink.
+local function withSearchRow(menu, items, query, on_search)
+  local rows = { { text = _("Search on Hardcover…"), bold = true, callback = function()
+    askQuery(menu, query, on_search)
+  end } }
+  for _i, item in ipairs(items) do
+    table.insert(rows, item)
+  end
+  return rows
+end
+
+askQuery = function(menu, query, on_search)
   local dialog
   dialog = InputDialog:new { title = _("Search on Hardcover"), input = query, buttons = { {
     { text = _("Cancel"), id = "close", callback = function() UIManager:close(dialog) end },
     { text = _("Search"), is_enter_default = true, callback = function()
       UIManager:close(dialog)
       -- on_search asks Hardcover: Trapper runs the request in a dismissable subprocess.
-      Trapper:wrap(function() menu:switchItemTable(nil, on_search(dialog:getInputText())) end)
+      local text = dialog:getInputText()
+      Trapper:wrap(function() menu:switchItemTable(nil, withSearchRow(menu, on_search(text), text, on_search)) end)
     end },
   } } }
   UIManager:show(dialog)
   dialog:onShowKeyboard()
 end
 
--- Fullscreen list: a tap runs the item's callback with the menu; on_search adds a search button to the title bar.
+-- Fullscreen list: a tap runs the item's callback with the menu; on_search adds a search row on top
+-- (and the title bar icon).
 function Page.list(o)
   local menu
   menu = Menu:new { title = o.title, subtitle = o.subtitle, item_table = o.items, is_borderless = true,
@@ -117,6 +132,9 @@ function Page.list(o)
       item.callback(menu)
       return true
     end }
+  if o.on_search then
+    menu:switchItemTable(nil, withSearchRow(menu, o.items, o.query, o.on_search))
+  end
   return menu
 end
 

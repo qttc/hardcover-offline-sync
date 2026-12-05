@@ -116,6 +116,7 @@ return {
   ["No rating"] = "Без оценки",
   ["Pick a book"] = "Выбор книги",
   ["Search on Hardcover"] = "Поиск на Hardcover",
+  ["Search on Hardcover…"] = "Искать на Hardcover…",
   ["Search"] = "Искать",
 
   -- wizard

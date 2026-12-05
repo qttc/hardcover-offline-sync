@@ -38,7 +38,7 @@ function MatchPickers.pickBook(card)
       items = items, on_search = search }
     UIManager:show(list)
     if #items == 0 then
-      list:onLeftButtonTap() -- nothing found: open the search field instead of an empty list
+      list.item_table[1].callback() -- nothing found: open the search field right away
     end
   end
   local candidates = CardDraft.pickerCandidates(card.draft)
