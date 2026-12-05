@@ -146,7 +146,7 @@ end
 function HardcoverApp:startSync()
   self:withNetwork(function(services)
     require("hardcoveroffline/lib/ui/wizard"):new(services):show(function()
-      self:runSync(services)
+      self:runSync(services, { reuse_fresh = true })
     end)
   end)
 end

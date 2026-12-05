@@ -85,7 +85,8 @@ function Wizard:load(on_nothing_new)
   end
   UIManager:close(info)
   if #self.books > 0 then
-    self:resume()
+    -- Only the sync step continues an interrupted review; from the menu the wizard starts over.
+    self:resume(on_nothing_new ~= nil)
   elseif on_nothing_new then
     on_nothing_new()
   else
@@ -93,8 +94,8 @@ function Wizard:load(on_nothing_new)
   end
 end
 
-function Wizard:resume()
-  local cursor = tonumber(self.store:meta(CURSOR))
+function Wizard:resume(continue)
+  local cursor = continue and tonumber(self.store:meta(CURSOR))
   for i, book in ipairs(self.books) do
     if book.id == cursor then
       return self:showCard(i)
@@ -203,6 +204,7 @@ end
 -- «Send» is the pinned primary button: as the first list row it was not recognised as an action.
 function Wizard:showSummary()
   Log.event("wizard", { step = "summary" })
+  self.store:meta(CURSOR, "") -- the review reached its end: the next one starts from the first card
   local rows, ready, rated = self:summaryRows(Page.fullWidth())
   local auto = self.auto_count or 0
   local count = ready + auto

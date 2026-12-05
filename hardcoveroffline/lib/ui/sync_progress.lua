@@ -35,9 +35,13 @@ end
 function SyncProgress:confirmAndRun(opts)
   opts = opts or {}
   Trapper:wrap(function()
-    local summary, err = self.planner:build()
-    if not summary then
-      return SyncProgress.showError(err)
+    -- A plan built moments ago with no decision since (the wizard found nothing new) is reused: one shelf read less.
+    local Planner = require("hardcoveroffline/lib/sync/planner")
+    if not (opts.reuse_fresh and Planner.shelfFresh()) then
+      local summary, err = self.planner:build()
+      if not summary then
+        return SyncProgress.showError(err)
+      end
     end
     self:confirm(opts.agreed)
   end)
