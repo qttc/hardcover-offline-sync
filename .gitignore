@@ -5,3 +5,4 @@ hardcover_config.lua
 /.luarocks
 .DS_STORE
 dist/
+.impeccable/
