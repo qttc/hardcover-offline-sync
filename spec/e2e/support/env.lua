@@ -86,6 +86,12 @@ function NetworkMgr:isOnline()
   return Env.connected
 end
 
+-- A tap on Sync with Wi-Fi off: the device connects, then the action runs.
+function NetworkMgr:turnOnWifiAndWaitForConnection(callback)
+  Env.connected = true
+  callback()
+end
+
 local DataStorage = {}
 
 function DataStorage:getSettingsDir()

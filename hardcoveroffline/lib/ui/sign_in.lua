@@ -155,13 +155,8 @@ local function start(on_done)
   end)
 end
 
--- Sign-in needs the network: offline the usual Wi-Fi prompt comes first.
 function SignIn.show(on_done)
-  if NetworkMgr:isConnected() then
-    start(on_done)
-  else
-    AutoWifi:new():wifiPrompt(function() start(on_done) end)
-  end
+  AutoWifi.whenConnected(function() start(on_done) end)
 end
 
 return SignIn

@@ -47,7 +47,6 @@ end
 -- The plugin instance as KOReader starts it, with Wi-Fi on and the given services behind the sync.
 function Ui.app(services)
   local app = setmetatable({}, { __index = Ui.load().main })
-  app.wifi = { wifiPrompt = function(_, callback) callback() end }
   app.syncServices = function() return services end
   return app
 end

@@ -46,7 +46,6 @@ function HardcoverApp:init()
     self:onApiError(err)
   end
 
-  self.wifi = AutoWifi:new()
   self.hardcover = Hardcover:new { settings = self.settings, ui = self.ui }
   self.menu = HardcoverMenu:new { plugin = self, hardcover = self.hardcover, settings = self.settings, ui = self.ui }
 
@@ -136,7 +135,7 @@ end
 -- The user id may be fetched on the first sync, so the services are built inside Trapper too.
 function HardcoverApp:withNetwork(open)
   self.sync_offered = true
-  self.wifi:wifiPrompt(function()
+  AutoWifi.whenConnected(function()
     Trapper:wrap(function() open(self:syncServices()) end)
   end)
 end

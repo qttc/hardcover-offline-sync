@@ -1,26 +1,18 @@
 local NetworkMgr = require("ui/network/manager")
 
 local AutoWifi = {}
-AutoWifi.__index = AutoWifi
 
-function AutoWifi:new(o)
-  return setmetatable(o or {}, self)
-end
-
--- callback(wifi_enabled): wifi_enabled is true when this prompt turned Wi-Fi on.
-function AutoWifi:wifiPrompt(callback)
-  if NetworkMgr:isWifiOn() then
-    if callback then
-      callback(false)
-    end
-    return
+-- The user's tap on a network action is the consent: no second «Turn on Wi-Fi?» ask. The check is a live
+-- connection: PocketBook drops it in sleep while its Wi-Fi stays on, and the power flag alone made the plugin
+-- ask to turn on a Wi-Fi that was on. turnOnWifiAndWaitForConnection reconnects and shows «Connecting to Wi-Fi…».
+function AutoWifi.whenConnected(callback)
+  if NetworkMgr:isConnected() then
+    return callback()
   end
-
   if G_reader_settings:isTrue("airplanemode") then
     return
   end
-
-  NetworkMgr:promptWifiOn(callback and function() callback(true) end or nil)
+  NetworkMgr:turnOnWifiAndWaitForConnection(callback)
 end
 
 return AutoWifi
