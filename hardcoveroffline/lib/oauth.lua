@@ -45,12 +45,13 @@ local function request(path, form, blocking)
   return data
 end
 
+-- Every grant and refresh brings a new refresh token: its 6 months start again (refresh_issued_at).
 local function tokensFrom(data)
   if not (data.access_token and data.refresh_token) then
     return nil, "network"
   end
   return { access = data.access_token, refresh = data.refresh_token,
-    expires_at = OAuth.now() + (tonumber(data.expires_in) or WEEK) }
+    expires_at = OAuth.now() + (tonumber(data.expires_in) or WEEK), refresh_issued_at = OAuth.now() }
 end
 
 -- { user_code, verification_uri_complete, device_code, interval, deadline } or nil, err.

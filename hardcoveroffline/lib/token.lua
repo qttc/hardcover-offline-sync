@@ -5,6 +5,9 @@ local KEY = "token"
 local OAUTH = "oauth"
 local LEGACY_CHECKED = "token_legacy_checked"
 local FILE_NAME = "hardcover_token.txt"
+local DAY = 24 * 3600
+-- Hardcover: a refresh token lives 6 months; the warning starts a month before.
+local REFRESH_LIFETIME, EXPIRY_WARNING = 182 * DAY, 150 * DAY
 
 -- OAuth tokens { access, refresh, expires_at } come first. The fallback personal token, in order: saved in the plugin
 -- settings (settings dir, survives updates), hardcover_token.txt dropped over USB (picked up once and deleted),
@@ -84,6 +87,16 @@ end
 -- so access and refresh are written together, in one flush.
 function Token:saveOAuth(tokens)
   self.settings:updateSetting(OAUTH, tokens)
+end
+
+-- When the OAuth sign-in dies without a sync, once that is less than a month away; nil otherwise and for a
+-- personal token or tokens saved before the issue date was kept.
+function Token:signInExpiry(now)
+  local oauth = self.settings:readSetting(OAUTH)
+  local issued = oauth and oauth.refresh_issued_at
+  if issued and (now or os.time()) - issued >= EXPIRY_WARNING then
+    return issued + REFRESH_LIFETIME
+  end
 end
 
 -- The token for a request, refreshed first when it expires within the hour. nil and "invalid_grant" means the

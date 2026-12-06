@@ -75,9 +75,10 @@ describe("OAuth.poll", function()
     assert.are.equal(0, #calls)
   end)
 
-  it("returns the tokens with an absolute expiry", function()
+  it("returns the tokens with an absolute expiry and the refresh token's issue date", function()
     script(GRANTED)
-    assert.are.same({ access = "a2", refresh = "r2", expires_at = clock + 604800 }, OAuth.poll(device()))
+    assert.are.same({ access = "a2", refresh = "r2", expires_at = clock + 604800, refresh_issued_at = clock },
+      OAuth.poll(device()))
   end)
 end)
 
@@ -112,6 +113,7 @@ describe("Token:fresh", function()
     script({ 200, { access_token = "a3", refresh_token = "r3", expires_in = 604800 } })
     assert.are.equal("a3", tokenWith(settings):fresh())
     assert.are.equal("r2", calls[1].form.refresh_token)
+    assert.are.equal(clock, settings.values.oauth.refresh_issued_at, "the rotation restarts the 6 months")
   end)
 
   it("reports invalid_grant without touching the stored tokens", function()
@@ -142,6 +144,15 @@ describe("Token:fresh", function()
   it("keeps a legacy personal token working without refresh", function()
     script()
     assert.are.equal("personal", tokenWith(fakeSettings({ token = "personal" })):fresh())
+  end)
+
+  it("warns about the sign-in expiry from day 150 of the refresh token, never for a personal token", function()
+    local day = 24 * 3600
+    local token = tokenWith(fakeSettings({ oauth = { access = "a", refresh = "r", refresh_issued_at = clock } }))
+    assert.is_nil(token:signInExpiry(clock + 149 * day))
+    assert.are.equal(clock + 182 * day, token:signInExpiry(clock + 150 * day))
+    assert.is_nil(tokenWith(fakeSettings({ oauth = { access = "a", refresh = "r" } })):signInExpiry(clock + 200 * day))
+    assert.is_nil(tokenWith(fakeSettings({ token = "personal" })):signInExpiry(clock + 200 * day))
   end)
 
   it("forgets OAuth tokens with the account", function()
