@@ -88,7 +88,31 @@ function HardcoverApp:onApiError(err)
   })
 end
 
+-- Second in Tools, right after Reading insights (first without it). Insights moves itself to the top a second
+-- after start; placed after it or first, Hardcover ends up second either way.
+local function placeInTools(order_module)
+  local ok, order = pcall(require, order_module)
+  local tools = ok and order.tools
+  if not tools then
+    return
+  end
+  local at = 1
+  for i = #tools, 1, -1 do
+    if tools[i] == "hardcoveroffline" then
+      table.remove(tools, i)
+    end
+  end
+  for i, key in ipairs(tools) do
+    if key == "reading_insights_popup" then
+      at = i + 1
+    end
+  end
+  table.insert(tools, at, "hardcoveroffline")
+end
+
 function HardcoverApp:addToMainMenu(menu_items)
+  placeInTools("ui/elements/reader_menu_order")
+  placeInTools("ui/elements/filemanager_menu_order")
   menu_items.hardcoveroffline = self.menu:mainMenu()
 end
 
