@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+
+- Current book page instead of the "This book" submenu: cover from KOReader's cache, status, rating, linked Hardcover book, progress in edition pages, reading days and time read, what waits to be sent, last sent; History and Sync now buttons.
+- Waiting to send screen: what the next sync sends, by book, with the last sync date.
+- Days without a new page: a day that grew less than one page of the Hardcover edition is recognised offline, not counted as waiting, labelled in the history and reported in the sync result.
+- Reminder on closing a book when records have waited longer than a set number of days (default 30, in Settings) or a finished book is unsent, at most once a day.
+- Warning from day 150 that the Hardcover sign-in expires, in the reminder and on the account line in Settings.
+- Message when a network action is tapped in airplane mode.
+- `tools/pb_import`: one-time import of the stock PocketBook library from a computer.
+
+### Changed
+
+- Menu: Sync now, Waiting to send, Needs attention, Current book, Wizard, Settings. Settings moved up from "More", which is gone.
+- Hardcover sits second in Tools, right after Reading insights.
+- Sync now, Wizard and Sign in connect Wi-Fi themselves when there is no live connection, without a "Turn on Wi-Fi?" question.
+- The wizard summary counts the records of every book, and the card's Daily progress row shows how many days still wait.
+- Waiting counts load about 10 times faster on a two-month backlog.
+
+### Fixed
+
+- A finished book's last reading day came back as waiting after every close: JSON payloads are now written with sorted keys and old ones are re-encoded once.
+- The plugin asked to turn on Wi-Fi that was already on (PocketBook drops the connection in sleep).
+- Settings and Waiting to send could show different last sync dates.
+- The book page could show a status from a replaced link.
+
 ## [0.1.0] - 2026-12-05
 
 First version of Hardcover Offline Sync as its own plugin, built on hardcoverapp.koplugin.

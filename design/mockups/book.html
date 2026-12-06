@@ -123,6 +123,7 @@ const renderSettings = () => menu("Hardcover › Settings", [
   { t: "Account: reader" },
   { t: "Accept ISBN matches without review" },
   { t: "Abandoned threshold: 30 days", arrow: true },
+  { t: "Remind to sync after: 30 days", arrow: true },
   { t: "Visibility on Hardcover", arrow: true },
   { t: "Confirm status changes" },
   { t: "Debug journal" },
@@ -160,7 +161,7 @@ Kit.start({
       "A day without a new page has its own label instead of «waiting to send».",
     ],
     settings: [
-      "Same items as before, one tap closer.",
+      "Same items as before, one tap closer, plus the sync reminder threshold. The reminder shows on book close when records wait longer than this or a finished book waits.",
     ],
   },
 });

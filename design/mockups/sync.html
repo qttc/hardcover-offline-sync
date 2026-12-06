@@ -89,29 +89,22 @@ const renderMain = () => menu("Tools", [
 
 const renderHardcover = () => menu("Tools › Hardcover", [
   { t: "Sync now", r: records(TOTAL), act: "go:3" },
-  { t: "Wizard", act: "link:wizard.html" },
+  { t: "Waiting to send", r: records(TOTAL), arrow: true, act: "link:book.html" },
   { t: `Needs attention (${ATTENTION.length})`, arrow: true, act: "go:6" },
-  { t: "This book: Gardens of the Moon", arrow: true, act: "go:8" },
-  { t: "More", arrow: true, act: "go:9" },
-]);
-
-const renderBook = () => menu("Hardcover › This book: Gardens of the Moon", [
-  { t: "Linked: Gardens of the Moon", arrow: true },
-  { t: "Status", r: "Reading", arrow: true },
-  { t: "Rating", r: "–", arrow: true },
-  { t: "History", arrow: true, act: "go:7" },
-]);
-
-const renderMore = () => menu("Hardcover › More", [
+  { t: "Current book: Gardens of the Moon", arrow: true, act: "link:book.html" },
+  { t: "Wizard", act: "link:wizard.html" },
   { t: "Settings", arrow: true, act: "go:2" },
 ]);
 
-const renderSettings = () => menu("Hardcover › More › Settings", [
-  { t: "Account: reader", sep: true },
+const renderSettings = () => menu("Hardcover › Settings", [
+  { t: "Account: reader", r: "expires 03.06", sep: true },
   { t: "Accept ISBN matches without review", check: settings.isbn, act: "toggle:isbn" },
   { t: `Abandoned threshold: ${plural(settings.days, "day", "days")}`, arrow: true, act: "sub:threshold" },
+  { t: "Remind to sync after: 30 days", arrow: true },
   { t: "Visibility on Hardcover", arrow: true },
   { t: "Confirm status changes", check: settings.prompt, act: "toggle:prompt" },
+  { t: "Debug journal", check: true },
+  { t: "Export debug journal" },
 ]);
 
 const renderThreshold = () => spin({
@@ -183,13 +176,10 @@ Kit.start({
     { key: "result", name: "Result" },
     { key: "attention", name: "Needs attention" },
     { key: "history", name: "Book history" },
-    { key: "book", name: "Menu: This book" },
-    { key: "more", name: "Menu: More" },
   ],
   views: {
     main: renderMain, hardcover: renderHardcover, settings: renderSettings, threshold: renderThreshold,
     confirm: renderConfirm, sending: renderSending, result: renderResult, attention: renderAttention, history: renderHistory,
-    book: renderBook, more: renderMore,
   },
   subs: { threshold: { name: "Abandoned threshold (from settings)", host: "settings", overlay: true } },
   notes: {
@@ -200,14 +190,7 @@ Kit.start({
     hardcover: [
       "Items by frequency of use (ARCHITECTURE §8). Until the first successful send the main item is First sync · N books. New books go through their wizard cards first, then sending.",
       "Without a token, Sign in to Hardcover replaces Sync now: a token, or a hardcover_token.txt file in koreader/settings. The journal keeps filling without sign-in.",
-      "Wizard is always there, for a rerun. Needs attention only when N > 0. This book only with a book open.",
-    ],
-    book: [
-      "Linked opens the same card as in the wizard: match, edition, status, dates, rating.",
-      "Status and rating go into the journal and out with the next sync. History is the journal rows for the book.",
-    ],
-    more: [
-      "Import from the PocketBook library appears here in v1.5, only on PocketBook and only before the first import.",
+      "Waiting to send and Current book open their own screens (see the Current book mockup). Needs attention only when N > 0, Current book only with a book open. Settings sit at the top level, there is no More.",
     ],
     settings: [
       "No more settings for tracking frequency, always sync or Wi-Fi auto-on: nothing goes out without asking.",

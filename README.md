@@ -21,29 +21,38 @@ If your reader is always online and you want live progress on every page turn, t
 - **First-sync wizard.** One screen per book with reading history: confirm the Hardcover book and edition, status, dates and rating, then send everything from a summary screen. Matches by ISBN can be accepted without review.
 - **Volumes of one book.** A book split into several files (vol. 1, vol. 2) can be linked to one Hardcover book: pages continue across volumes, the read starts with the first volume and finishes with the last.
 - **Sign in with a code.** The reader shows a short code and a QR code; you approve it on your phone at hardcover.app/link. A personal API token works as a fallback.
+- **Current book page.** One screen for the open book: cover from KOReader's cache, status, rating, linked Hardcover book, progress in pages of the Hardcover edition, reading days and time read, what waits to be sent and when it was last sent.
+- **Waiting to send.** What the next sync will send, by book, without the network, and when the last sync was. The menu count, the book page and the wizard summary show the same numbers.
+- **Days without a new page.** A day whose progress is smaller than one page of the Hardcover edition (a long KOReader rendering mapped to a short edition) is recognised offline and not counted as waiting; it would not change anything on Hardcover.
 - **Needs attention.** A list of books that could not be sent: unconfirmed matches, editions without a page count, conflicts with Hardcover, send errors.
 - **Sync prompt.** When Wi-Fi connects and there is something unsent, the plugin asks whether to send it. Nothing goes out without your confirmation, and you can stop a sync at any time.
+- **Connects on tap.** Sync now, Wizard and Sign in check for a live connection and connect Wi-Fi themselves, with no second "Turn on Wi-Fi?" question. PocketBook drops the connection in sleep while its Wi-Fi icon stays on; the plugin no longer mistakes that for Wi-Fi being off.
+- **Reminders.** On closing a book, a short message when records have waited longer than a set number of days (30 by default) or a finished book has not been sent, at most once a day. From day 150 after the last sign-in refresh it also says when the Hardcover sign-in expires (it lasts six months without a sync).
 - **Debug journal.** An optional log of plugin events you can export and attach to a bug report. It contains no titles, tokens or file paths (see Privacy).
 - **Languages.** English and Russian, following the KOReader language setting.
 
 ## Screenshots
 
-Screens from the design mockups at PocketBook 634 resolution. They use the same strings as the plugin; photos from a device will replace them.
+Screens from the design mockups at PocketBook 634 resolution. They use the same strings as the plugin; photos from a device will replace them. The device screens may differ in spacing.
 
 | First sync | Book card | Summary |
 |---|---|---|
 | ![First sync start](docs/screenshots/wizard-start.png) | ![Book card](docs/screenshots/wizard-card.png) | ![Summary](docs/screenshots/wizard-summary.png) |
 
-| Menu | Sending | Needs attention |
+| Menu | Current book | Waiting to send |
 |---|---|---|
-| ![Hardcover menu](docs/screenshots/menu.png) | ![Sync progress](docs/screenshots/sync-progress.png) | ![Needs attention](docs/screenshots/needs-attention.png) |
+| ![Hardcover menu](docs/screenshots/menu.png) | ![Current book](docs/screenshots/book-page.png) | ![Waiting to send](docs/screenshots/waiting-to-send.png) |
+
+| Sending | Needs attention |
+|---|---|
+| ![Sync progress](docs/screenshots/sync-progress.png) | ![Needs attention](docs/screenshots/needs-attention.png) |
 
 ## Install
 
 1. Download `hardcoveroffline.koplugin.zip` from the [latest release](../../releases/latest).
 2. Unzip it and copy the `hardcoveroffline.koplugin` folder into `koreader/plugins` on the reader (`applications/koreader/plugins` on PocketBook, `.adds/koreader/plugins` on Kobo).
 3. Restart KOReader.
-4. Open Tools → Hardcover → Sign in to Hardcover, turn on Wi-Fi when asked, and enter the code at [hardcover.app/link](https://hardcover.app/link) on your phone.
+4. Open Tools → Hardcover (second in Tools, right after Reading insights if you have it) → Sign in to Hardcover, and enter the code at [hardcover.app/link](https://hardcover.app/link) on your phone. The plugin connects Wi-Fi itself.
 5. Tools → Hardcover → First sync walks you through the books KOReader already has history for.
 
 The plugin can live next to the original hardcoverapp.koplugin: it has its own module names and settings file. Book links made in the original plugin are picked up on the first run and shown in the wizard for review. Running both at once means two plugins sending to the same account, so disable the original one once you have switched.
@@ -51,7 +60,7 @@ The plugin can live next to the original hardcoverapp.koplugin: it has its own m
 ## How sync works
 
 1. While you read, KOReader records page turns in its statistics database; the plugin writes nothing on page turns.
-2. When you close a book, the plugin turns those statistics into reading days and adds them to its local journal, next to your status, date and rating changes.
+2. When you close a book, the plugin turns those statistics into reading days and adds them to its local journal, next to your status, date and rating changes. A day that does not reach a new page of the Hardcover edition is marked as such right away. Tools → Hardcover → Waiting to send shows what the next sync will send.
 3. When Wi-Fi connects, when you open a book or wake the reader with Wi-Fi on, or when you tap Sync now, it asks whether to send the unsent records.
 4. Records go out book by book in order, about one request per second, each with its original date. Hardcover already having the same or newer data means the record is skipped, not duplicated.
 5. Anything that fails stays in the journal and goes with the next sync; books that need a decision from you appear in Needs attention.
@@ -66,21 +75,19 @@ The debug journal (`koreader/settings/hardcoveroffline.log`, at most 1 MB) recor
 
 ## Known issues
 
-- When a day's progress is smaller than one page of the Hardcover edition (a long KOReader rendering mapped to a short edition), the book history shows that day as waiting while sync reports nothing to send. Sync does not yet say how many days were skipped this way.
-- The wizard summary counts records only for cards opened in the current session.
-- The Daily progress row on the book card shows all records since the book was started, not only the unsent ones.
-- There is no screen that shows what is waiting to be sent between syncs: how many days, for which books, and when the last sync was.
+- A day read in one volume after the next volume of the same book was started counts as waiting until the sync, which then skips it.
+- A day whose send failed five times holds the page for the next day: a later day at the same page is treated as having no new page.
+- If Wi-Fi takes long to connect (up to 45 seconds) and the book is closed meanwhile, the wizard can open on the closed book's plugin instance.
+- Reading time stays on the device. Hardcover accepts `progress_seconds` only for audiobook editions and drops it for ebooks (checked on 06.12.2026).
 
 ## Roadmap
 
 Next, in this order:
 
-1. Reading time: send the time spent per day, which KOReader already records, as Hardcover's `progress_seconds`.
-2. Next book in the series: offer to add it to Want to Read when you finish a book.
-3. Rating at the end of a book, on KOReader's "book finished" screen, queued for the next sync.
-4. Covers on the book card from KOReader's cache, without network requests.
+1. Next book in the series: offer to add it to Want to Read when you finish a book.
+2. Rating at the end of a book, on KOReader's "book finished" screen, queued for the next sync.
 
-Later: a one-time import of books finished in the stock PocketBook reader, update checks against GitHub releases, and listing in [appstore.koplugin](https://github.com/omer-faruq/appstore.koplugin).
+Later: update checks against GitHub releases and listing in [appstore.koplugin](https://github.com/omer-faruq/appstore.koplugin). Books finished in the stock PocketBook reader can be imported once from a computer with `tools/pb_import`.
 
 ## Contributing
 
