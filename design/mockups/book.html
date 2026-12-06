@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Current book</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Serif:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit.css">
+<style>
+  .book-head { display: flex; gap: var(--s3); align-items: flex-start; }
+  .book-head .cover { width: 74px; height: 110px; }
+  .section { padding: var(--s2) var(--s4) 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--g1); }
+  .kv.lg { font-size: 17px; padding: var(--s2) var(--s4) var(--s3); border-bottom: 1px solid var(--g2); }
+</style>
+</head>
+<body class="mock">
+
+<div class="device" id="device"></div>
+
+<aside class="side">
+  <h2>Menu, current book, waiting to send</h2>
+  <p class="lead">Decision 06.12: no «More» level, a full-screen page for the open book, one screen for what the next sync sends. Data illustrative.</p>
+  <ol id="nav"></ol>
+  <div class="note" id="note"></div>
+  <p class="legend">Menu items and buttons are clickable. The ← → arrows flip screens. <a href="../index.html">All mockups</a></p>
+</aside>
+
+<script src="kit.js"></script>
+<script>
+const { titlebar, buttons, item } = Kit;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const records = n => plural(n, "record", "records");
+const days = n => plural(n, "day", "days");
+
+// [title, records, days, flat days, first day, last day]
+const WAITING = [
+  ["Gardens of the Moon", 9, 7, 2, "28.11", "06.12"],
+  ["Deadhouse Gates", 4, 3, 0, "02.12", "05.12"],
+  ["The Wise Man's Fear, vol. 2", 2, 1, 1, "30.11", "30.11"],
+];
+const TOTAL = WAITING.reduce((s, r) => s + r[1], 0), FLAT = WAITING.reduce((s, r) => s + r[3], 0);
+
+const HISTORY = [
+  ["Reading day · 06.12 · 41%", "waiting to send"],
+  ["Reading day · 05.12 · 41%", "no new page in this edition"],
+  ["Reading day · 04.12 · 40%", "waiting to send"],
+  ["Rating · 03.12 · 4,5", "waiting to send"],
+  ["Reading day · 03.12 · 40%", "no new page in this edition"],
+  ["Reading day · 27.11 · 36%", "sent"],
+  ["Status · 04.11 · Reading", "sent"],
+];
+
+const ICONS = [
+  `<path d="M7 3h10v18l-5-4-5 4z"/>`,
+  `<path d="M3 19l5-14 5 14M5 14h6M15 12c1-2 6-2 6 1v6m0-3c-2-1-6-1-6 2s5 2 6-1"/>`,
+  `<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/>`,
+  `<path d="M14 6a4 4 0 0 0 5 5l-9 9-3-3 9-9a4 4 0 0 1-2-2z"/>`,
+  `<circle cx="10" cy="10" r="6"/><path d="M15 15l6 6"/>`,
+  `<path d="M4 6h16M4 12h16M4 18h16"/>`,
+];
+const menuRow = ({ t, r = "", act, arrow, off }) => `<div class="mi ${off ? "off" : ""}" ${act ? `data-act="${act}"` : ""}>
+  <span class="grow">${t}</span><span class="r">${r}</span>${arrow ? `<span class="arrow">›</span>` : ""}</div>`;
+const menu = (path, rows) => `<div class="tabs">${ICONS.map((d, i) => `<span class="${i === 3 ? "on" : ""}"><svg viewBox="0 0 24 24">${d}</svg></span>`).join("")}</div>
+  <div class="menu"><div class="menu-path">${path}</div>${rows.map(menuRow).join("")}</div>
+  <div class="menu-foot"><button class="icon-btn" data-act="back" aria-label="Back">‹</button><span>1 / 1</span><span class="tiny">22:41</span></div>`;
+
+const renderMenu = () => menu("Tools › Hardcover", [
+  { t: "Sync now", r: records(TOTAL), act: "go:2" },
+  { t: "Waiting to send", r: records(TOTAL), arrow: true, act: "go:2" },
+  { t: "Needs attention (1)", arrow: true },
+  { t: "Current book: Gardens of the Moon", arrow: true, act: "go:1" },
+  { t: "Wizard" },
+  { t: "Settings", arrow: true, act: "go:4" },
+]);
+
+const row = (l, v, act, arrow = true) => `<div class="mi" ${act ? `data-act="${act}"` : ""}><span class="l">${l}</span><span class="v">${v}</span>${arrow ? `<span class="arrow">›</span>` : ""}</div>`;
+
+const renderBook = () => titlebar("Current book", "", { back: false, left: true }) + `
+  <div class="body flush">
+    <div class="head book-head">
+      <div class="cover">Gardens of the Moon</div>
+      <div class="grow">
+        <div class="head-title">Gardens of the Moon</div>
+        <div>Steven Erikson</div>
+        <div class="tiny">Malazan Book of the Fallen #1 · Hardcover: Ebook, 497 pages</div>
+      </div>
+    </div>
+    <div class="rows">
+      ${row("Status", "Reading", "")}
+      ${row("Rating", "–", "")}
+      ${row("Hardcover book", "Gardens of the Moon (2004)", "")}
+    </div>
+    <div class="section">Reading</div>
+    <div class="kv lg">
+      <span>Progress</span><b>41% · p. 204 of 497</b>
+      <span>Reading days</span><b>24, since 04.11</b>
+      <span>Time read</span><b>11 h 20 min</b>
+    </div>
+    <div class="section">Hardcover</div>
+    <div class="kv lg">
+      <span>Waiting to send</span><b>${records(9)}</b>
+      <span>Days without a new page</span><b>2</b>
+      <span>Last sent</span><b>27.11</b>
+    </div>
+  </div>` + buttons([["History", "go:3"], ["Close", "go:0"]]);
+
+const renderWaiting = () => titlebar("Waiting to send", `last sync 27.11`) + `
+  <div class="body">
+    <div class="box pad"><div class="kv">
+      <span>Records:</span><b>${TOTAL}</b>
+      <span>Books:</span><b>${WAITING.length}</b>
+      <span>Days without a new page, will not be sent:</span><b>${FLAT}</b>
+    </div></div>
+    <div class="list">${WAITING.map(([t, rec, d, flat, a, b]) =>
+      item(t, `${days(d)}, ${a}-${b}${flat ? ` · ${flat} without a new page` : ""}`, records(rec), t === "Gardens of the Moon" ? "go:1" : "")).join("")}</div>
+  </div>` + buttons([["Close", "go:0"], ["Sync now", "go:0", "primary"]]);
+
+const renderHistory = () => titlebar("History", records(HISTORY.length)) + `
+  <div class="body"><div class="list">${HISTORY.map(([what, state]) => item(what, "", state)).join("")}</div></div>`
+  + buttons([["Back", "go:1"]]);
+
+const renderSettings = () => menu("Hardcover › Settings", [
+  { t: "Account: reader" },
+  { t: "Accept ISBN matches without review" },
+  { t: "Abandoned threshold: 30 days", arrow: true },
+  { t: "Visibility on Hardcover", arrow: true },
+  { t: "Confirm status changes" },
+  { t: "Debug journal" },
+  { t: "Export debug journal" },
+  { t: "Last sync: 27.11, 21:05", off: true },
+]);
+
+Kit.start({
+  screens: [
+    { key: "menu", name: "Hardcover menu" },
+    { key: "book", name: "Current book" },
+    { key: "waiting", name: "Waiting to send" },
+    { key: "history", name: "History" },
+    { key: "settings", name: "Settings" },
+  ],
+  views: { menu: renderMenu, book: renderBook, waiting: renderWaiting, history: renderHistory, settings: renderSettings },
+  notes: {
+    menu: [
+      "Settings moved up a level: «More» held only Settings. The PocketBook import runs from the Mac, it needs no menu item.",
+      "Waiting to send is always there: with 0 records it shows when the last sync was.",
+      "Current book only with a book open.",
+    ],
+    book: [
+      "One screen for the open book instead of a submenu. Status, Rating and Hardcover book open the same choosers as the wizard card.",
+      "Cover from the KOReader / Project: Title cache when present, else the title frame. No network.",
+      "Time read comes from KOReader statistics; it goes to Hardcover once progress_seconds is checked.",
+      "Waiting to send counts only what the next sync really sends. Days without a new page: KOReader progress grew less than one page of the Hardcover edition (1746 pages on the reader, 497 in the edition); they never go out.",
+    ],
+    waiting: [
+      "What the next sync sends, by book, without Wi-Fi. A tap on a book opens its page.",
+      "The same count as the menu, the book page and the wizard summary: all screens ask one function.",
+    ],
+    history: [
+      "A day without a new page has its own label instead of «waiting to send».",
+    ],
+    settings: [
+      "Same items as before, one tap closer.",
+    ],
+  },
+});
+</script>
+</body>
+</html>
