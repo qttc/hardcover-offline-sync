@@ -145,7 +145,7 @@ describe("Reminder on book close", function()
     expect.ok(Store:bookPending(book_id).records > 0)
   end)
 
-  it("costs little on 46 books waiting: the check stays far below the close budget", function()
+  it("costs little on 46 books waiting: the check and the pending view stay below their budgets", function()
     local books = {}
     for n = 1, 46 do
       books[n] = Fixtures.book(n, { span = 60, final_pct = n % 3 == 0 and 0.5 or 1 })
@@ -160,5 +160,6 @@ describe("Reminder on book close", function()
     note(string.format("reminder check on 46 books, %d records: first %.1f ms, then %.1f ms here "
       .. "(pendingSummary %.1f ms, bookPending of one book %.1f ms)", Store:pendingCount(), cold, check, summary, book))
     expect.le(check, 20, "reminder check ms")
+    expect.le(summary, 30, "pendingSummary ms: 300 ms on the device, the screen budget")
   end)
 end)

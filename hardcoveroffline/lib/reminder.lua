@@ -3,8 +3,7 @@ local T = require("ffi/util").template
 local _ = require("hardcoveroffline/lib/l10n")
 
 -- On book close, offline too: a nudge to sync when the journal has waited long, a finished book has not gone out
--- or the sign-in is about to die. Checked at most once a day: the pending query costs about 100 ms on the device
--- with a two-month backlog, too much for every close.
+-- or the sign-in is about to die. Checked and shown at most once a day.
 local Reminder = { DEFAULT_DAYS = 30 }
 
 local DAY = 24 * 3600
