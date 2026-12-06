@@ -70,8 +70,31 @@ function Store.lastInsertId()
   return toLua(conn:rowexec("SELECT last_insert_rowid()"))
 end
 
+-- Keys sorted: upsertAction compares payloads as text, and pairs() order differs between equal tables.
+local function canonical(value)
+  if type(value) ~= "table" or next(value) == nil or value[1] ~= nil then
+    if type(value) == "table" and value[1] ~= nil then
+      local items = {}
+      for i, item in ipairs(value) do
+        items[i] = canonical(item)
+      end
+      return "[" .. table.concat(items, ",") .. "]"
+    end
+    return json.encode(value)
+  end
+  local keys = {}
+  for key in pairs(value) do
+    table.insert(keys, key)
+  end
+  table.sort(keys)
+  for i, key in ipairs(keys) do
+    keys[i] = json.encode(tostring(key)) .. ":" .. canonical(value[key])
+  end
+  return "{" .. table.concat(keys, ",") .. "}"
+end
+
 local function encode(value)
-  return value ~= nil and json.encode(value) or nil
+  return value ~= nil and canonical(value) or nil
 end
 
 local function bool(value)
@@ -84,7 +107,11 @@ local function migrate()
   local migrations = require("hardcoveroffline/lib/store/schema")
   for i = version + 1, #migrations do
     Store:transaction(function()
-      conn:exec(migrations[i])
+      if type(migrations[i]) == "function" then
+        migrations[i](Store)
+      else
+        conn:exec(migrations[i])
+      end
       Store:meta("schema_version", i)
     end)
   end

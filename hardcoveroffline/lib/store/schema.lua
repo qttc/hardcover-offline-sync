@@ -1,3 +1,5 @@
+local json = require("json")
+
 -- Schema steps of the plugin database in order; meta.schema_version is the index of the last applied one.
 return {
   [[
@@ -89,4 +91,11 @@ return {
   [[
     ALTER TABLE plan_item ADD COLUMN volume_of INTEGER;
   ]],
+  -- Payloads written before keys were sorted: re-encoded once, or the next re-derived day would look changed.
+  function(store)
+    for _, row in ipairs(store.queryRows("SELECT id, payload, sent_payload, next_payload FROM action")) do
+      store.run("UPDATE action SET payload = ?, sent_payload = ?, next_payload = ? WHERE id = ?",
+        store.encode(row.payload), store.encode(row.sent_payload), row.next_payload and store.encode(json.decode(row.next_payload)), row.id)
+    end
+  end,
 }

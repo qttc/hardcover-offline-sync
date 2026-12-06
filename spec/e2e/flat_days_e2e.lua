@@ -139,3 +139,28 @@ describe("Days without a new page", function()
     expect.eq(#App.actions("skipped", "day"), 0, "none of them flat")
   end)
 end)
+
+-- Device find 06.12: a finished book's last day came back as «waiting» on every close. Its values were the same,
+-- only the JSON key order differed, and the upsert compares payloads as text.
+describe("A re-derived day with the same values", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  it("stays settled when the stored payload has its keys in another order", function()
+    local book, _, _, last = syncedBook()
+    local day = App.actions("sent", "day")
+    day = day[#day]
+    local reordered = string.format('{"total_pages":%d,"seconds":%d,"pct":%s,"page":%d}', day.payload.total_pages,
+      day.payload.seconds, Store.encode(day.payload.pct), day.payload.page)
+    Store.run("UPDATE action SET payload = ? WHERE id = ?", reordered, day.id)
+    Store.run("UPDATE meta SET value = value - 1 WHERE key = 'schema_version'")
+    Env.restart()
+
+    KoreaderSource:deriveDays(book.md5)
+
+    expect.eq(Store:pendingCount(), 0, "nothing waits: the day did not change")
+    expect.eq(App.actions("sent", "day")[#App.actions("sent", "day")].id, day.id, "the last day is still sent")
+    expect.ok(last > 0, "the book was read")
+  end)
+end)
