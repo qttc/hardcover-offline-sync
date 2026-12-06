@@ -1,4 +1,8 @@
+local InfoMessage = require("ui/widget/infomessage")
 local NetworkMgr = require("ui/network/manager")
+local UIManager = require("ui/uimanager")
+
+local _ = require("hardcoveroffline/lib/l10n")
 
 local AutoWifi = {}
 
@@ -10,7 +14,7 @@ function AutoWifi.whenConnected(callback)
     return callback()
   end
   if G_reader_settings:isTrue("airplanemode") then
-    return
+    return UIManager:show(InfoMessage:new { text = _("Airplane mode is on: turn it off to reach Hardcover.") })
   end
   NetworkMgr:turnOnWifiAndWaitForConnection(callback)
 end

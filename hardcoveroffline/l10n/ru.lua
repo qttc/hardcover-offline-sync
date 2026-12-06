@@ -153,6 +153,8 @@ return {
   ["Preparing to send…"] = "Готовим отправку…",
   ["Sending"] = "Отправка",
   ["Wi-Fi on"] = "Wi-Fi включён",
+  ["Airplane mode is on: turn it off to reach Hardcover."] =
+    "Включён режим полёта: выключите его, чтобы связаться с Hardcover.",
   ["Unsent records stay in the journal until the next sync."] =
     "Неотправленное останется в журнале до следующей синхронизации.",
   ["Stop"] = "Остановить",
