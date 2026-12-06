@@ -73,4 +73,4 @@ Hardcover
   Settings                 ›             no «More» level
 ```
 
-The book page (`ui/book_page.lua`) is a full-screen `Page`: title, author, cover from cache when present, link line, reading line (progress, days, time), what waits to go out, last sent; buttons Status, Rating, Link, History.
+The book page (`ui/book_page.lua`) is a full-screen `Page`: title, author, cover from cache when present, link line, reading line (progress, days, time), what waits to go out, last sent; rows Status, Rating, Hardcover book; buttons History and Sync now (the regular sync of all books, no per-book sync).

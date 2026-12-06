@@ -102,7 +102,7 @@ const renderBook = () => titlebar("Current book", "", { back: false, left: true 
       <span>Days without a new page</span><b>2</b>
       <span>Last sent</span><b>27.11</b>
     </div>
-  </div>` + buttons([["History", "go:3"], ["Close", "go:0"]]);
+  </div>` + buttons([["History", "go:3"], ["Sync now", "go:2", "primary"]]);
 
 const renderWaiting = () => titlebar("Waiting to send", `last sync 27.11`) + `
   <div class="body">
@@ -147,6 +147,7 @@ Kit.start({
     ],
     book: [
       "One screen for the open book instead of a submenu. Status, Rating and Hardcover book open the same choosers as the wizard card.",
+      "Sync now is the regular sync of every book: Wi-Fi comes on once in 1-2 months, everything goes out at once. Close is the ✕ in the title bar.",
       "Cover from the KOReader / Project: Title cache when present, else the title frame. No network.",
       "Time read comes from KOReader statistics; it goes to Hardcover once progress_seconds is checked.",
       "Waiting to send counts only what the next sync really sends. Days without a new page: KOReader progress grew less than one page of the Hardcover edition (1746 pages on the reader, 497 in the edition); they never go out.",
