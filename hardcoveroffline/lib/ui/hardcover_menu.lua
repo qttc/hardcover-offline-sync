@@ -136,12 +136,14 @@ local function historyItem(action)
   local ACTION_TYPE = { status = _("Status"), read = _("Reading dates"), day = _("Reading day"),
     rating = _("Rating"), quote = _("Quote"), note = _("Note") }
   local ACTION_STATE = { pending = _("waiting to send"), sending = _("sending"), sent = _("sent"),
-    failed = _("error"), skipped = _("already on Hardcover"), superseded = _("replaced") }
+    failed = _("error"), skipped = _("already on Hardcover"), superseded = _("replaced"),
+    flat = _("no new page in this edition") }
+  local state = action.state == "skipped" and action.last_error == "flat" and "flat" or action.state
   local payload = action.payload or {}
   local detail = CardDraft.STATUS_NAME[payload.status_id] or payload.rating and _.number(payload.rating)
     or payload.pct and math.floor(payload.pct * 100 + 0.5) .. "%" or payload.entry
   return { text = (ACTION_TYPE[action.type] or action.type) .. " · " .. _.date(action.occurred_at)
-    .. (detail and " · " .. detail or ""), mandatory = ACTION_STATE[action.state] or action.state,
+    .. (detail and " · " .. detail or ""), mandatory = ACTION_STATE[state] or state,
     callback = function() end }
 end
 

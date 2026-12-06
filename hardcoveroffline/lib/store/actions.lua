@@ -1,7 +1,8 @@
 -- Store part: the action journal. Mixed into store.lua, which owns the connection and helpers.
 local Actions = {}
 
--- A changed payload of an already sent or skipped action (a day read further) goes back to the queue.
+-- A changed payload of an already sent or skipped action (a day read further) goes back to the queue; a flat day
+-- loses its mark, FlatDays judges it again.
 -- An action in flight keeps the payload being sent; the new one waits in next_payload and becomes the queued
 -- payload once the send settles, so the user's latest choice is never lost. Changing it back clears the wait.
 function Actions:upsertAction(action)
@@ -12,7 +13,8 @@ function Actions:upsertAction(action)
       next_payload = CASE WHEN state = 'sending' AND payload IS NOT excluded.payload THEN excluded.payload END,
       payload = CASE WHEN state = 'sending' THEN payload ELSE excluded.payload END,
       occurred_at = excluded.occurred_at,
-      state = CASE WHEN state IN ('sent', 'skipped', 'failed') THEN 'pending' ELSE state END
+      state = CASE WHEN state IN ('sent', 'skipped', 'failed') THEN 'pending' ELSE state END,
+      last_error = CASE WHEN last_error = 'flat' THEN NULL ELSE last_error END
     WHERE (payload IS NOT excluded.payload OR next_payload IS NOT NULL) AND state != 'superseded'
   ]], action.book_id, action.link_id, action.read_no or 1, action.type, action.key, self.encode(action.payload),
     action.occurred_at, action.source)
@@ -62,6 +64,19 @@ function Actions:setActionState(action_id, state)
   if state ~= "sending" and state ~= "superseded" then
     queueNext(self, action_id)
   end
+end
+
+-- Day actions of a link in date order, for FlatDays.
+function Actions:dayActions(link_id)
+  return self.queryRows([[
+    SELECT * FROM action WHERE link_id = ? AND type = 'day' AND state != 'superseded'
+    ORDER BY key
+  ]], link_id)
+end
+
+function Actions:setFlat(action_id, flat)
+  self.run("UPDATE action SET state = ?, last_error = ? WHERE id = ?", flat and "skipped" or "pending",
+    flat and "flat" or nil, action_id)
 end
 
 function Actions:actionsInState(state)

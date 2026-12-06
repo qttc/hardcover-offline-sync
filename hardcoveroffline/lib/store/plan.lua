@@ -12,15 +12,22 @@ local STATUS_GAVE_UP = [[
 
 -- What the engine may send now: a book the user decided (a status action on its link) or one the shelf already
 -- agrees with. A conflict or a shared Hardcover book waits for the user's choice.
-local function sendable(max_attempts)
+local SENDABLE_FROM = [[
+  FROM action JOIN link ON link.id = action.link_id JOIN book ON book.id = action.book_id
+    LEFT JOIN plan_item ON plan_item.book_id = action.book_id
+]]
+
+local function sendableWhere(max_attempts)
   return [[
-    FROM action JOIN link ON link.id = action.link_id JOIN book ON book.id = action.book_id
-      LEFT JOIN plan_item ON plan_item.book_id = action.book_id
-    WHERE action.state = 'pending' AND link.active = 1 AND link.confirmed = 1
+    action.state = 'pending' AND link.active = 1 AND link.confirmed = 1
       AND coalesce(plan_item.state, 'new') NOT IN ('conflict', 'needs_confirm')
       AND (plan_item.state = 'in_sync'
         OR EXISTS(SELECT 1 FROM action decided WHERE decided.link_id = link.id AND decided.type = 'status'))
       AND NOT ]] .. STATUS_GAVE_UP:format("link.id", max_attempts)
+end
+
+local function sendable(max_attempts)
+  return SENDABLE_FROM .. " WHERE " .. sendableWhere(max_attempts)
 end
 
 function Plan:pendingBooks()
@@ -33,6 +40,84 @@ function Plan:pendingCount()
   return self.queryRow("SELECT (SELECT count(*) " .. sendable(self.MAX_ATTEMPTS) .. [[)
     + (SELECT count(*) FROM action JOIN link ON link.id = action.link_id
       WHERE action.state = 'sending' AND link.active = 1) AS count]]).count
+end
+
+-- Per book with an active link: records as pendingCount counts them, and flat days newer than the last day that
+-- reached Hardcover (older ones are behind a page that went out).
+local function pendingRows(self)
+  return self.queryRows(([[
+    WITH entry AS (
+      SELECT action.book_id, book.title, link.volume_group, action.type, action.key, action.state, action.sent_at,
+        coalesce((%s), 0) AS sendable,
+        link.confirmed = 1 AND action.state = 'skipped' AND action.last_error IS 'flat'
+          AND action.key > coalesce((SELECT max(sent.key) FROM action sent
+            WHERE sent.link_id = link.id AND sent.type = 'day' AND sent.sent_at IS NOT NULL), '') AS flat
+      %s WHERE link.active = 1)
+    SELECT book_id, title, volume_group, sum(sendable) + sum(state = 'sending') AS records,
+      sum(sendable AND type = 'day') AS days, sum(flat) AS flat_days,
+      sum(type = 'day' AND sent_at IS NOT NULL) AS sent_days,
+      substr(min(CASE WHEN flat OR sendable AND type = 'day' THEN key END), 7) AS first_day,
+      substr(max(CASE WHEN flat OR sendable AND type = 'day' THEN key END), 7) AS last_day
+    FROM entry GROUP BY book_id
+  ]]):format(sendableWhere(self.MAX_ATTEMPTS), SENDABLE_FROM))
+end
+
+local function earliest(a, b)
+  return a and (not b or a < b) and a or b
+end
+
+local function latest(a, b)
+  return a and (not b or a > b) and a or b
+end
+
+local COUNTS = { "records", "days", "flat_days", "sent_days" }
+
+-- A volume group is one book under its lead, the last volume; leads caches it per group.
+local function leadOf(self, row, leads)
+  if not row.volume_group then
+    return row
+  end
+  if not leads[row.volume_group] then
+    local members = self:volumeGroup(row.book_id)
+    leads[row.volume_group] = members and members[#members] or row
+  end
+  return leads[row.volume_group]
+end
+
+-- Keyed by the book_id of the book or of its group's lead.
+local function pendingByBook(self)
+  local books, leads = {}, {}
+  for _, row in ipairs(pendingRows(self)) do
+    local lead = leadOf(self, row, leads)
+    local book = books[lead.book_id] or { book_id = lead.book_id, title = lead.title, records = 0, days = 0,
+      flat_days = 0, sent_days = 0 }
+    books[lead.book_id] = book
+    for _, field in ipairs(COUNTS) do
+      book[field] = book[field] + row[field]
+    end
+    book.first_day, book.last_day = earliest(row.first_day, book.first_day), latest(row.last_day, book.last_day)
+  end
+  return books
+end
+
+-- The pending view every screen shows: books with something to send or a flat day, and the totals.
+function Plan:pendingSummary()
+  local summary = { books = {}, records = 0, flat_days = 0,
+    last_sync = self.queryRow("SELECT max(finished_at) AS at FROM sync_run WHERE result = 'ok'").at }
+  for _, book in pairs(pendingByBook(self)) do
+    if book.records > 0 or book.flat_days > 0 then
+      table.insert(summary.books, book)
+      summary.records, summary.flat_days = summary.records + book.records, summary.flat_days + book.flat_days
+    end
+  end
+  table.sort(summary.books, function(a, b) return (a.title or "") < (b.title or "") end)
+  return summary
+end
+
+function Plan:bookPending(book_id)
+  local members = self:volumeGroup(book_id)
+  local lead = members and members[#members].book_id or book_id
+  return pendingByBook(self)[lead] or { records = 0, days = 0, flat_days = 0, sent_days = 0 }
 end
 
 function Plan:hasSuccessfulRun()

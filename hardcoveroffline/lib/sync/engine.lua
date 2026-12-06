@@ -188,7 +188,7 @@ function Engine:run(on_progress, on_done)
   self.interrupted = false
   self.network_failures, self.done = 0, 0
   self.account = nil
-  self.result = { sent = 0, skipped = 0, failed = 0, errors = {} }
+  self.result = { sent = 0, skipped = 0, failed = 0, flat = 0, errors = {} }
   if not Planner.shelfFresh() then
     self.result.interrupted = true
     local message = _("The plan is out of date, nothing was sent: open the sync again")
@@ -196,6 +196,7 @@ function Engine:run(on_progress, on_done)
     on_done(self.result)
     return
   end
+  self.result.flat = Planner.fresh.flat
   Planner.fresh = nil
   self.started = Log.now()
   Trapper:wrap(function()

@@ -38,6 +38,7 @@ return {
   ["sent"] = "отправлено",
   ["error"] = "ошибка",
   ["already on Hardcover"] = "уже на Hardcover",
+  ["no new page in this edition"] = "нет новой страницы в этом издании",
   ["replaced"] = "заменено",
 
   -- settings
@@ -134,6 +135,8 @@ return {
   ["%1 of %2"] = "%1 из %2",
   ["Sent: %1"] = "Отправлено: %1",
   ["Skipped, already the same or newer on Hardcover: %1"] = "Пропущено, на Hardcover уже так или новее: %1",
+  ["%1 day without a new page"] = { one = "%1 день без новой страницы", few = "%1 дня без новой страницы",
+    many = "%1 дней без новой страницы" },
   ["Not sent, will go next time: %1"] = "Не отправлено, уйдут в следующий раз: %1",
   ["Sending stopped, the rest goes with the next sync."] =
     "Отправка остановлена, остаток уйдёт при следующей синхронизации.",

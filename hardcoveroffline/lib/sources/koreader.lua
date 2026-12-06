@@ -3,6 +3,7 @@ local DocSettings = require("docsettings")
 local ReadHistory = require("readhistory")
 
 local Book = require("hardcoveroffline/lib/book")
+local FlatDays = require("hardcoveroffline/lib/sync/flat_days")
 local StatisticsDb = require("hardcoveroffline/lib/sources/statistics_db")
 local Store = require("hardcoveroffline/lib/store")
 
@@ -120,6 +121,7 @@ end
 -- Every reading day of the book. A linked book reads statistics only from its last recorded day on: earlier
 -- days are already day actions, and the last one may have grown since.
 -- Pass ui only for the open book: its current session stays in memory until insertDB flushes it.
+-- Second result: the days settled flat, nil when nothing was recorded.
 function KoreaderSource:deriveDays(md5, ui)
   if ui and ui.statistics then
     ui.statistics:insertDB()
@@ -129,13 +131,15 @@ function KoreaderSource:deriveDays(md5, ui)
   local days = link and recordedDays(link) or {}
   local since = link and link.derived_day and midnight(link.derived_day)
   local new_days = self.aggregateDays(StatisticsDb:pageRows(md5, since), days[#days])
+  local flat
   if link and #new_days > 0 then
     recordDays(book.id, link.id, new_days)
+    flat = FlatDays.settle(Store, book.id)
   end
   for _, day in ipairs(new_days) do
     table.insert(days, day)
   end
-  return days
+  return days, flat
 end
 
 return KoreaderSource

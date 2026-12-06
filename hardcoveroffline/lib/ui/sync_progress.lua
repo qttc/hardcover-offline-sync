@@ -118,6 +118,9 @@ local function resultText(result)
     T(_("Skipped, already the same or newer on Hardcover: %1"), result.skipped or 0),
     T(_("Not sent, will go next time: %1"), result.failed or 0),
   }
+  if (result.flat or 0) > 0 then
+    table.insert(lines, _.plural(result.flat, "%1 day without a new page", "%1 days without a new page"))
+  end
   if result.interrupted then
     table.insert(lines, _("Sending stopped, the rest goes with the next sync."))
   end

@@ -64,7 +64,9 @@ describe("9. Performance canon", function()
       .. "%.0f rows/ms; device estimate x10: %.0f ms", #book.rows, #book.expected.days, first, steady,
       #book.rows / steady, steady * 10))
     expect.ok(#book.rows >= 20000, "20 000 rows")
-    expect.eq(#App.actions("pending", "day"), #book.expected.days, "one day action per reading day")
+    -- The fixture reaches the end on day 2: the other days are flat.
+    expect.eq(#App.actions("pending", "day") + #App.actions("skipped", "day"), #book.expected.days,
+      "one day action per reading day")
     expect.le(first, 200, "first deriveDays ms")
     expect.le(steady, 200, "steady deriveDays ms")
   end)

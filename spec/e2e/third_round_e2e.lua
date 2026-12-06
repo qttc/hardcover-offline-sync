@@ -68,10 +68,11 @@ describe("Third-round engine and planner fixes", function()
   end)
 
   it("a book whose status matched the shelf and was never sent, removed on the website, goes to attention", function()
-    local book = Fixtures.book(1, { span = 20, end_days_ago = 3 })
+    -- Read to 60%: the day after the removal reaches a new page, a flat one would have nothing to send.
+    local book = Fixtures.book(1, { span = 20, end_days_ago = 3, final_pct = 0.6 })
     App.device({ book })
     local api = Fake:new(Fixtures.catalog({ book }))
-    api:seedShelf(101, STATUS.FINISHED, 501)
+    api:seedShelf(101, STATUS.READING, 501)
     App.wizard(api, Fixtures.confirmAll)
     App.sync(api)
     expect.eq(#App.actions("skipped", "status"), 1, "the status was already on the shelf")

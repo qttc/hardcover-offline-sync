@@ -32,6 +32,7 @@ ljsqlite3 needs the LuaJIT FFI, and busted on this machine is installed for Lua 
 | `resilience_e2e.lua` | 2, 3, 8: every failure kind injected at every request position of a sync, then a rerun must converge |
 | `rules_e2e.lua` | 4-7: unconfirmed match, shelf ahead and conflicts, re-derived days, edition change |
 | `legacy_e2e.lua` | 10-13: user of the old plugin |
+| `flat_days_e2e.lua` | Days without a new page (1746 KOReader pages, 497 in the edition): settled offline, out of every count, back in the queue once grown; daily = 0; no edition pages |
 | `perf_e2e.lua` | 9: deriveDays on 20 000 rows, scanBooks of 200 books, heap growth over 46 books |
 
 Measurements print at the end of the run. Times are wall clock on this Mac; the device is about 10x slower. Sidecar reads are in memory here, so `scanBooks` excludes their disk cost.

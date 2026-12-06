@@ -1,5 +1,6 @@
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
 local Compare = require("hardcoveroffline/lib/sync/compare")
+local FlatDays = require("hardcoveroffline/lib/sync/flat_days")
 local KoreaderSource = require("hardcoveroffline/lib/sources/koreader")
 local Log = require("hardcoveroffline/lib/debug_log")
 local Reconcile = require("hardcoveroffline/lib/sync/reconcile")
@@ -19,6 +20,7 @@ local Planner = {
   REMOVED_REASON = "removed_from_shelf",
   -- decisions counts planner:decide calls; fresh is what the last build that read the shelf saw of it. A run takes
   -- the build only if no decision came after it: a decision queues actions the build did not compare with the shelf.
+  -- fresh.flat: the days that build settled flat, reported with the run.
   decisions = 0,
   fresh = nil,
 }
@@ -76,17 +78,19 @@ function Planner:followSidecar(book, item, link, days)
     finished_at = item.finished_at })
 end
 
+-- Days already recorded may be flat too (an edition changed, an older plugin version): each linked book is settled.
 function Planner:collect()
   local books = KoreaderSource:scanBooks()
-  self.items, self.links = {}, {}
+  self.items, self.links, self.flat = {}, {}, 0
   self.store:transaction(function()
     for _, book in ipairs(books) do
-      local days = KoreaderSource:deriveDays(book.md5)
+      local days, flat = KoreaderSource:deriveDays(book.md5)
       local item = self:suggestFor(book, days)
       local link = self.store:activeLink(book.id)
       self:followSidecar(book, item, link, days)
       self.items[book.id] = item
       if link then
+        self.flat = self.flat + (flat or FlatDays.settle(self.store, book.id))
         table.insert(self.links, { book = book, link = link })
       end
     end
@@ -99,8 +103,8 @@ function Planner:build()
   local start = Log.now()
   local summary, err = self:buildPlan()
   Log.event("plan_build", { books = summary and summary.books, actions = summary and summary.actions,
-    review = summary and summary.review, attention = summary and summary.attention, ms = Log.since(start),
-    err = err and (type(err) == "table" and "request" or tostring(err)) })
+    review = summary and summary.review, attention = summary and summary.attention, flat = self.flat,
+    ms = Log.since(start), err = err and (type(err) == "table" and "request" or tostring(err)) })
   return summary, err
 end
 
@@ -128,7 +132,7 @@ function Planner:buildPlan()
   end
   summary.actions = self.store:pendingCount()
   summary.attention = #self.store:attention()
-  Planner.fresh = { decisions = Planner.decisions, at = os.time() }
+  Planner.fresh = { decisions = Planner.decisions, at = os.time(), flat = self.flat }
   return summary
 end
 

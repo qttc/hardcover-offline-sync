@@ -38,7 +38,7 @@ Events (who logs what):
 |---|---|---|
 | `init` | main | `ms`, `version`, `lang` |
 | `close_book` | main | `book_id`, `days`, `ms` |
-| `plan_build` | planner | `books`, `actions`, `review`, `attention`, `ms`, `err` |
+| `plan_build` | planner | `books`, `actions`, `review`, `attention`, `flat` (days settled flat by this build), `ms`, `err` |
 | `match` | matcher | `book_id`, `method`, `candidates` |
 | `decide` | planner | `book_id`, `status`, `hc_book_id`, `edition_id`, `volume_of`, `add_dates`, `daily`; edition taken from the shelf: `book_id`, `edition_id`, `pages`, `source=shelf` |
 | `wizard` | ui/wizard | `step` (open, card, summary, send, close), `book_id`, `index` |
