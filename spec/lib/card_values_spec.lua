@@ -79,6 +79,13 @@ describe("CardValues", function()
     assert.are.equal("skipped", CardValues.summaryLine(draft({}, { state = "skipped" })))
   end)
 
+  it("shows the reading days and those still waiting to send in the daily row", function()
+    local stats = { days = 12 }
+    assert.are.equal("12 days, 3 waiting", CardValues.daily(stats, 3))
+    assert.are.equal("12 days", CardValues.daily(stats, 0))
+    assert.are.equal("no daily data", CardValues.daily(nil, 0))
+  end)
+
   it("puts reading statistics in one line", function()
     assert.are.equal("Read 98% · 13 days · Nov 12 – Nov 24",
       CardValues.statsLine({ pct = 0.98, days = 13, first = { last_at = NOV_12 }, last = { last_at = NOV_24 } }))

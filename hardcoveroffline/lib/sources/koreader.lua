@@ -86,6 +86,23 @@ function KoreaderSource.aggregateDays(rows, previous)
   return days
 end
 
+-- What statistics hold for a book: share read, reading days, the first and last of them, seconds read; false
+-- without any reading. ui, for the open book, flushes its current session first, as in deriveDays.
+function KoreaderSource.readingStats(md5, ui)
+  if ui and ui.statistics then
+    ui.statistics:insertDB()
+  end
+  local days = md5 and KoreaderSource.aggregateDays(StatisticsDb:pageRows(md5)) or {}
+  if #days == 0 then
+    return false
+  end
+  local seconds = 0
+  for _, day in ipairs(days) do
+    seconds = seconds + day.seconds
+  end
+  return { pct = days[#days].pct, days = #days, first = days[1], last = days[#days], seconds = seconds }
+end
+
 local function midnight(date)
   local year, month, day = date:match("^(%d+)-(%d+)-(%d+)$")
   return os.time({ year = tonumber(year), month = tonumber(month), day = tonumber(day), hour = 0 })

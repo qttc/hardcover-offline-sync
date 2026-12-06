@@ -69,8 +69,13 @@ function CardValues.rating(draft)
   return CardDraft.rateable(draft.status) and draft.rating and _.number(draft.rating) or "–"
 end
 
-function CardValues.daily(stats)
-  return stats and _.plural(stats.days, "%1 record", "%1 records") or _("no daily data")
+-- «12 days, 3 waiting»: the reading days KOReader holds and how many of them the next sync sends.
+function CardValues.daily(stats, waiting)
+  if not stats then
+    return _("no daily data")
+  end
+  local days = _.plural(stats.days, "%1 day", "%1 days")
+  return waiting > 0 and T(_("%1, %2 waiting"), days, waiting) or days
 end
 
 -- Rows of the status chooser: the suggestion says so, the current choice has a check.
@@ -98,7 +103,7 @@ function CardValues.ratingItems(draft)
   return items
 end
 
--- A summary row under the title: «Read · 12.11 – 24.11 · 13 records»; records only when known and sent.
+-- A summary row under the title: «Read · 12.11 – 24.11 · 13 records»; records are what the next sync sends.
 function CardValues.summaryLine(draft, records)
   local state = draft.item.state
   if state == "skipped" then
@@ -107,7 +112,7 @@ function CardValues.summaryLine(draft, records)
     return _("undecided")
   end
   local parts = { CardDraft.STATUS_NAME[draft.status] or "–", CardValues.dates(draft) }
-  if draft.daily and records then
+  if records and records > 0 then
     table.insert(parts, _.plural(records, "%1 record", "%1 records"))
   end
   return table.concat(parts, " · ")

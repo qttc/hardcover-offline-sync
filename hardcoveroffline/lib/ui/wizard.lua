@@ -53,7 +53,6 @@ end
 -- With on_nothing_new the wizard is the first step of a sync: it shows the books waiting for a card and hands over
 -- to the sending when there are none. Planning and matching ask Hardcover, so they run inside Trapper.
 function Wizard:show(on_nothing_new)
-  self.records = {}
   Log.event("wizard", { step = "open" })
   Trapper:wrap(function() self:load(on_nothing_new) end)
 end
@@ -171,8 +170,7 @@ function Wizard:showCard(i)
   local book = self.books[i]
   self.store:meta(CURSOR, book.id)
   Log.event("wizard", { step = "card", book_id = book.id, index = i })
-  -- The summary counts the records of the cards seen in this session: reading statistics for every book is slow.
-  self:switchTo(BookCard:new { store = self.store, matcher = self.matcher, book = book, index = i, records = self.records,
+  self:switchTo(BookCard:new { store = self.store, matcher = self.matcher, book = book, index = i,
     total = #self.books, next_text = i == #self.books and _("To summary") or nil,
     close_callback = function() self:close() end,
     on_prev = function() self:showCard(i - 1) end,
@@ -188,14 +186,17 @@ function Wizard:showCard(i)
 end
 
 function Wizard:summaryRows(width)
-  local rows, ready, rated = {}, 0, 0
+  local rows, ready, rated, records = {}, 0, 0, {}
+  for _i, pending in ipairs(self.store:pendingSummary().books) do
+    records[pending.book_id] = pending.records
+  end
   for i, book in ipairs(self.books) do
     local draft = CardDraft.load(self.store, book)
     local decided = draft.item.state == "decided"
     ready = ready + (decided and 1 or 0)
     rated = rated + (decided and draft.rating and 1 or 0)
     table.insert(rows, SettingRow:new { width = width, label = book.title or _("Untitled"), bold = true,
-      detail = CardValues.summaryLine(draft, self.records[book.id]), mark = "chooser",
+      detail = CardValues.summaryLine(draft, records[book.id]), mark = "chooser",
       callback = function() self:showCard(i) end })
   end
   return rows, ready, rated

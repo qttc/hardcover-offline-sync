@@ -9,7 +9,6 @@ local T = require("ffi/util").template
 
 local _ = require("hardcoveroffline/lib/l10n")
 local KoreaderSource = require("hardcoveroffline/lib/sources/koreader")
-local StatisticsDb = require("hardcoveroffline/lib/sources/statistics_db")
 local CardChoosers = require("hardcoveroffline/lib/ui/card_choosers")
 local CardDraft = require("hardcoveroffline/lib/ui/card_draft")
 local CardValues = require("hardcoveroffline/lib/ui/card_values")
@@ -29,23 +28,12 @@ local ROWS = {
   { id = "daily", label = _("Daily progress"), mark = "toggle", open = function(card) card:toggleDaily() end },
 }
 
-local function readingStats(book)
-  if not book.md5 then
-    return false
-  end
-  local days = KoreaderSource.aggregateDays(StatisticsDb:pageRows(book.md5))
-  if #days == 0 then
-    return false
-  end
-  return { pct = days[#days].pct, days = #days, first = days[1], last = days[#days] }
-end
-
 local BookCard = Page:extend { padding = 0, spacing = 0, title_align = "left" }
 
 function BookCard:init()
   if not self.draft then
     self.draft = CardDraft.load(self.store, self.book)
-    self.stats = readingStats(self.book)
+    self.stats = KoreaderSource.readingStats(self.book.md5)
     self.draft.daily = self.draft.daily and self.stats and true or false
     if self.stats then
       self.draft.started_at = self.draft.started_at or self.stats.first.last_at
@@ -53,9 +41,7 @@ function BookCard:init()
     end
     -- After a send the link carries remote ids; changing it is the v2 relink, not a card edit.
     self.editable = self.matcher ~= nil and not self.store:linkHasSent(self.book.id)
-    if self.records and self.stats then
-      self.records[self.book.id] = self.stats.days
-    end
+    self.waiting_days = self.store:bookPending(self.book.id).days
   end
   local width = Page.fullWidth()
   self.title = self.index and T(_("Book %1 of %2"), self.index, self.total) or "Hardcover"
@@ -66,7 +52,7 @@ function BookCard:init()
   Page.init(self)
 end
 
--- Outside the wizard (attention list, «This book») one button decides and closes the card.
+-- Outside the wizard (attention list, book page) one button decides and closes the card.
 function BookCard.open(services, book, on_saved)
   UIManager:show(BookCard:new { store = services.store, matcher = services.matcher, book = book, next_text = _("Save"),
     on_next = function(card)
@@ -124,7 +110,7 @@ function BookCard:rowStates()
     status = { CardValues.status(draft), true },
     dates = { CardValues.dates(draft), true },
     rating = { CardValues.rating(draft), CardDraft.rateable(draft.status) },
-    daily = { CardValues.daily(self.stats), self.stats and true or false, draft.daily },
+    daily = { CardValues.daily(self.stats, self.waiting_days), self.stats and true or false, draft.daily },
   }
 end
 
