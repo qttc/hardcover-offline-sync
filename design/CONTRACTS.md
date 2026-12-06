@@ -51,3 +51,26 @@ Events (who logs what):
 | `memory` | ui/wizard on close, engine on done | `kb` (collectgarbage("count")) |
 
 UI: settings → «Debug journal» toggle and «Export debug journal» (copies the log next to the KOReader root as `hardcoveroffline-debug.log` for USB pickup).
+
+## What goes out next (pending view)
+
+One core answer to «what will the next sync send», used by every screen: the menu count, the pending screen, the book page, the card's daily row, the wizard summary, the history. Screens never count actions themselves.
+
+- `store:pendingSummary()` → `{ books = { { book_id, title, records, days, flat_days, first_day, last_day } }, records, flat_days, last_sync }`. `records` = what `pendingCount()` counts today minus flat days; `last_sync` = finish time of the last run with result `ok`, or nil.
+- `store:bookPending(book_id)` → `{ records, days, flat_days, sent_days, first_day, last_day }` for one book (a volume group counts as one book under its lead).
+- **Flat day:** a day action whose progress maps (`PageMapper.mapPct`, edition pages of the link, group share for a volume) to the same or a lower edition page than the day before it (the last sent day or the previous pending day). It is never sent. It is settled locally when days are recorded (`KoreaderSource:deriveDays`) and again before a run, without the network: state `skipped`, `last_error = 'flat'`. A link without edition pages has no flat days (its days wait for pages). A flat day whose payload grows later goes back to `pending` (`upsertAction` already does this).
+- History shows a flat day as «no new page in this edition». Sync result adds `flat` to `sent`/`skipped`/`failed`; the result screen shows it as «N days without a new page».
+
+## Menu (decision 06.12)
+
+```
+Hardcover
+  Sync now                 N records     (First sync · N books / Sign in to Hardcover)
+  Waiting to send          N records ›   pending screen, also when N = 0 (shows last sync)
+  Needs attention (N)      ›             only if N > 0
+  Current book: <title>    ›             full-screen book page, only with a book open
+  Wizard
+  Settings                 ›             no «More» level
+```
+
+The book page (`ui/book_page.lua`) is a full-screen `Page`: title, author, cover from cache when present, link line, reading line (progress, days, time), what waits to go out, last sent; buttons Status, Rating, Link, History.
