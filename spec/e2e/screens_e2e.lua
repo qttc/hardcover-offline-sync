@@ -115,6 +115,22 @@ describe("Book page", function()
       page:load()
       expect.eq(page.status, HARDCOVER.STATUS.DNF, "the newest status action wins over the plan item")
     end)
+  it("reads the status of the active link, not a newer one left on a replaced link", function()
+    local book, book_id = decidedBook()
+    local ui, settings = readerUi(book), settingsWith({ token = "t" })
+    local BookPage = Ui.load().book_page
+    local hardcover = require("hardcoveroffline/lib/hardcover"):new { settings = settings, ui = ui }
+    local page = setmetatable({ store = Store, book_id = book_id, ui = ui, settings = settings,
+      hardcover = hardcover }, { __index = BookPage })
+    hardcover:recordStatus(ui.document.file, HARDCOVER.STATUS.DNF, "user")
+    local link_id = Store:setLink(book_id, { hc_book_id = 101, hc_edition_id = 501, edition_pages = 400,
+      method = "manual", confirmed = true })
+    -- The wizard dates a Read status with the finish date, earlier than the tap that left DNF on the old link.
+    Store:upsertAction({ book_id = book_id, link_id = link_id, type = "status", key = "status:1",
+      payload = { status_id = HARDCOVER.STATUS.FINISHED }, occurred_at = os.time() - 10 * DAY, source = "user" })
+    page:load()
+    expect.eq(page.status, HARDCOVER.STATUS.FINISHED, "the status the next sync sends")
+  end)
 end)
 
 describe("Reminder on book close", function()

@@ -33,9 +33,10 @@ local paragraph = Page.paragraph
 local BookPage = Page:extend { padding = 0, spacing = 0, title_align = "left" }
 
 -- A status or rating set after the card lives in the journal; before a link, in the plan item the draft reads.
+-- A replaced link keeps its actions as superseded, and one of them may be dated later than the active link's.
 local function newestPayload(actions, type)
   for _i, action in ipairs(actions) do
-    if action.type == type then
+    if action.type == type and action.state ~= "superseded" then
       return action.payload
     end
   end
