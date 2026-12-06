@@ -150,6 +150,22 @@ package.loaded["docsettings"] = DocSettings
 package.loaded["device"] = Device
 package.loaded["gettext"] = function(text) return text end
 
+ffi.cdef([[
+  struct e2e_timespec { long tv_sec; long tv_nsec; };
+  int clock_gettime(int clock_id, struct e2e_timespec *tp);
+]])
+local CLOCK_MONOTONIC = ffi.os == "OSX" and 6 or 1
+local ts = ffi.new("struct e2e_timespec")
+
+-- Wall time of fn in ms: SQLite commits wait on the disk, CPU time alone would hide that.
+function Env.timed(fn)
+  ffi.C.clock_gettime(CLOCK_MONOTONIC, ts)
+  local start = tonumber(ts.tv_sec) * 1000 + tonumber(ts.tv_nsec) / 1e6
+  fn()
+  ffi.C.clock_gettime(CLOCK_MONOTONIC, ts)
+  return tonumber(ts.tv_sec) * 1000 + tonumber(ts.tv_nsec) / 1e6 - start
+end
+
 -- A fresh device: empty temp settings dir, no history, network on, clock at zero, store connection closed.
 function Env.reset()
   local Store = package.loaded["hardcoveroffline/lib/store"]

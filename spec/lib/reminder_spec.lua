@@ -1,0 +1,73 @@
+local Reminder = require("hardcoveroffline/lib/reminder")
+
+local DAY = 24 * 3600
+local NOW = os.time { year = os.date("*t").year, month = 12, day = 6, hour = 20 }
+
+local function fakeStore(pending, meta)
+  local store = { values = meta or {}, writes = 0 }
+  function store:meta(key, value)
+    if value == nil then
+      return self.values[key]
+    end
+    self.values[key], self.writes = tostring(value), self.writes + 1
+  end
+  function store:pendingSince()
+    self.queries = (self.queries or 0) + 1
+    return pending
+  end
+  return store
+end
+
+local function fakeToken(saved, expiry)
+  return { saved = function() return saved end, signInExpiry = function() return expiry end }
+end
+
+describe("Reminder.due", function()
+  before_each(function()
+    _G.G_reader_settings = { readSetting = function() return "en" end }
+    package.loaded["hardcoveroffline/lib/l10n"] = nil
+  end)
+
+  after_each(function()
+    _G.G_reader_settings = nil
+  end)
+
+  it("reminds when the oldest record is older than the threshold, once a day", function()
+    local store = fakeStore({ records = 12, oldest = NOW - 31 * DAY, finished = false })
+    local text = Reminder.due(store, fakeToken(true), NOW)
+    assert.are.equal("Hardcover: 12 records waiting since Nov 5. Turn on Wi-Fi and sync.", text)
+    assert.is_nil(Reminder.due(store, fakeToken(true), NOW + 3600), "the same day stays quiet")
+    assert.truthy(Reminder.due(store, fakeToken(true), NOW + DAY), "the next day reminds again")
+  end)
+
+  it("stays quiet below the threshold, signed out or with nothing pending", function()
+    local young = { records = 3, oldest = NOW - 29 * DAY, finished = false }
+    assert.is_nil(Reminder.due(fakeStore(young), fakeToken(true), NOW))
+    assert.is_nil(Reminder.due(fakeStore({ records = 3, oldest = NOW - 90 * DAY, finished = true }),
+      fakeToken(false), NOW))
+    assert.is_nil(Reminder.due(fakeStore({ records = 0, finished = false }), fakeToken(true), NOW))
+  end)
+
+  it("checks once a day: later closes that day skip the query", function()
+    local store = fakeStore({ records = 3, oldest = NOW - 29 * DAY, finished = false })
+    Reminder.due(store, fakeToken(true), NOW)
+    Reminder.due(store, fakeToken(true), NOW + 3600)
+    assert.are.equal(1, store.queries)
+    assert.are.equal(1, store.writes)
+  end)
+
+  it("follows the threshold setting", function()
+    local pending = { records = 3, oldest = NOW - 8 * DAY, finished = false }
+    assert.truthy(Reminder.due(fakeStore(pending, { reminder_days = "7" }), fakeToken(true), NOW))
+  end)
+
+  it("reminds at once about a finished book waiting to send", function()
+    local pending = { records = 1, oldest = NOW - DAY, finished = true }
+    assert.truthy(Reminder.due(fakeStore(pending), fakeToken(true), NOW))
+  end)
+
+  it("warns about the sign-in expiry even with nothing pending", function()
+    local text = Reminder.due(fakeStore({ records = 0, finished = false }), fakeToken(true, NOW + 20 * DAY), NOW)
+    assert.are.equal("Hardcover sign-in expires Dec 26: sync before then, or sign in again.", text)
+  end)
+end)

@@ -10,14 +10,12 @@ return {
   ["Wizard"] = "Мастер",
   ["Needs attention"] = "Требует внимания",
   ["Needs attention (%1)"] = "Требует внимания (%1)",
-  ["This book: %1"] = "Эта книга: %1",
-  ["More"] = "Ещё",
   ["Settings"] = "Настройки",
+  ["Waiting to send"] = "Ждёт отправки",
+  ["Current book: %1"] = "Текущая книга: %1",
   ["Sign in to Hardcover"] = "Войти в Hardcover",
   ["First sync · %1"] = "Первая синхронизация · %1",
   ["First sync"] = "Первая синхронизация",
-  ["Linked: %1"] = "Привязка: %1",
-  ["Link book"] = "Привязать книгу",
   ["Link the book to Hardcover first"] = "Сначала привяжите книгу к Hardcover",
   ["Status"] = "Статус",
   ["Rating"] = "Оценка",
@@ -56,6 +54,33 @@ return {
   ["Followers"] = "Подписчики",
   ["Private"] = "Только я",
   ["Last sync: %1"] = "Последняя синхронизация: %1",
+  ["expires %1"] = "истекает %1",
+  ["Remind to sync after: %1"] = "Напоминать о синхронизации через: %1",
+  ["Remind to sync after, days"] = "Напоминать о синхронизации через, дней",
+
+  -- reminder on book close
+  ["Hardcover: %1 waiting since %2. Turn on Wi-Fi and sync."] =
+    "Hardcover: в журнале к отправке %1 с %2. Включите Wi-Fi и синхронизируйте.",
+  ["Hardcover sign-in expires %1: sync before then, or sign in again."] =
+    "Вход в Hardcover истекает %1: синхронизируйтесь до этого или войдите заново.",
+
+  -- book page and waiting to send
+  ["Current book"] = "Текущая книга",
+  ["Progress"] = "Прогресс",
+  ["Reading days"] = "Дни чтения",
+  ["%1, since %2"] = "%1, с %2",
+  ["Time read"] = "Время чтения",
+  ["%1 h %2 min"] = "%1 ч %2 мин",
+  ["%1 min"] = "%1 мин",
+  ["%1% · p. %2 of %3"] = "%1% · стр. %2 из %3",
+  ["Days without a new page"] = "Дни без новой страницы",
+  ["Last sent"] = "Последняя отправка",
+  ["Records: %1"] = "Записей: %1",
+  ["Books: %1"] = "Книг: %1",
+  ["Days without a new page, will not be sent: %1"] = "Дней без новой страницы, не уйдут: %1",
+  ["%1 without a new page"] = "%1 без новой страницы",
+  ["last sync %1"] = "последняя синхронизация %1",
+  ["never synced"] = "синхронизации ещё не было",
 
   -- statuses and suggestions
   ["To read"] = "Хочу",

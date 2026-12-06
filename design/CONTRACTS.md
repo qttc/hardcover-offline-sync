@@ -38,6 +38,8 @@ Events (who logs what):
 |---|---|---|
 | `init` | main | `ms`, `version`, `lang` |
 | `close_book` | main | `book_id`, `days`, `ms` |
+| `reminder` | main, when shown | `ms` (the check) |
+| `book_page` | ui/book_page | `book_id`, `cover` (true when taken from the cover cache), `ms` (open, data and widgets) |
 | `plan_build` | planner | `books`, `actions`, `review`, `attention`, `flat` (days settled flat by this build), `ms`, `err` |
 | `match` | matcher | `book_id`, `method`, `candidates` |
 | `decide` | planner | `book_id`, `status`, `hc_book_id`, `edition_id`, `volume_of`, `add_dates`, `daily`; edition taken from the shelf: `book_id`, `edition_id`, `pages`, `source=shelf` |
@@ -57,7 +59,8 @@ UI: settings → «Debug journal» toggle and «Export debug journal» (copies t
 One core answer to «what will the next sync send», used by every screen: the menu count, the pending screen, the book page, the card's daily row, the wizard summary, the history. Screens never count actions themselves.
 
 - `store:pendingSummary()` → `{ books = { { book_id, title, records, days, flat_days, first_day, last_day } }, records, flat_days, last_sync }`. `records` = what `pendingCount()` counts today minus flat days; `last_sync` = finish time of the last run with result `ok`, or nil.
-- `store:bookPending(book_id)` → `{ records, days, flat_days, sent_days, first_day, last_day }` for one book (a volume group counts as one book under its lead).
+- `store:bookPending(book_id)` → `{ records, days, flat_days, sent_days, first_day, last_day, last_sent }` for one book (a volume group counts as one book under its lead); `last_sent` = the newest `sent_at` of its actions, or nil. The books of `pendingSummary` carry `last_sent` too.
+- `store:pendingSince()` → `{ records, oldest, finished }`: the sendable records (no `sending` ones), the oldest `occurred_at` among them, whether a Read status is one of them. For the reminder on book close, cheaper than `pendingSummary`.
 - **Flat day:** a day action whose progress maps (`PageMapper.mapPct`, edition pages of the link, group share for a volume) to the same or a lower edition page than the day before it (the last sent day or the previous pending day). It is never sent. It is settled locally when days are recorded (`KoreaderSource:deriveDays`) and again before a run, without the network: state `skipped`, `last_error = 'flat'`. A link without edition pages has no flat days (its days wait for pages). A flat day whose payload grows later goes back to `pending` (`upsertAction` already does this).
 - History shows a flat day as «no new page in this edition». Sync result adds `flat` to `sent`/`skipped`/`failed`; the result screen shows it as «N days without a new page».
 
@@ -74,3 +77,10 @@ Hardcover
 ```
 
 The book page (`ui/book_page.lua`) is a full-screen `Page`: title, author, cover from cache when present, link line, reading line (progress, days, time), what waits to go out, last sent; rows Status, Rating, Hardcover book; buttons History and Sync now (the regular sync of all books, no per-book sync).
+
+The pending screen (`ui/pending.lua`, `Pending.show { store, current_book_id, open_book, sync }`): `pendingSummary()` as a box (records, books, flat days when > 0) and one row per book; the open book's row opens the book page.
+
+## Reminder and sign-in expiry
+
+- `Reminder.due(store, token, now)` (`hardcoveroffline/lib/reminder.lua`) → text or nil. Checked at most once a day (meta `reminder_checked_on`), only when signed in. Due when `pendingSince().records > 0` and the oldest is at least meta `reminder_days` (default 30, Settings) old or a finished book waits; the sign-in expiry line is added from day 150. main.lua shows it on book close, after the days are derived, as an `InfoMessage` on the next tick.
+- OAuth tokens carry `refresh_issued_at` (set by `OAuth` at grant and on every refresh, the rotation restarts the 6 months). `Token:signInExpiry(now)` → `refresh_issued_at + 182 days` from day 150 on, else nil; nil for a personal token and for tokens saved before the field existed (they get it on the next refresh). Settings → account line shows «expires dd.mm».

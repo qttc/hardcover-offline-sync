@@ -1,6 +1,4 @@
 -- Scenario 9: the performance canon of CLAUDE.md, measured on this machine (the device is ~10x slower).
-local ffi = require("ffi")
-
 local Env = require("spec/e2e/support/env")
 local App = require("spec/e2e/support/app")
 local Fake = require("spec/e2e/support/fake_hardcover")
@@ -10,24 +8,7 @@ local Gen = require("spec/e2e/support/stats_gen")
 local KoreaderSource = require("hardcoveroffline/lib/sources/koreader")
 local Store = require("hardcoveroffline/lib/store")
 
-ffi.cdef([[
-  struct e2e_timespec { long tv_sec; long tv_nsec; };
-  int clock_gettime(int clock_id, struct e2e_timespec *tp);
-]])
-local CLOCK_MONOTONIC = ffi.os == "OSX" and 6 or 1
-local ts = ffi.new("struct e2e_timespec")
-
--- Wall time in ms: SQLite commits wait on the disk, CPU time alone would hide that.
-local function nowMs()
-  ffi.C.clock_gettime(CLOCK_MONOTONIC, ts)
-  return tonumber(ts.tv_sec) * 1000 + tonumber(ts.tv_nsec) / 1e6
-end
-
-local function timed(fn)
-  local start = nowMs()
-  fn()
-  return nowMs() - start
-end
+local timed = Env.timed
 
 local function median(values)
   table.sort(values)

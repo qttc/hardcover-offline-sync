@@ -26,13 +26,14 @@ ljsqlite3 needs the LuaJIT FFI, and busted on this machine is installed for Lua 
 | `support/fake_hardcover.lua` | In-memory Hardcover with the `hardcover_api.lua` surface; records calls; v0 facts; failure injection per request: `offline`, `lost_request`, `lost_response`, `token`, `api`, `kill_before`, `kill_after` (a kill suspends the engine coroutine forever, like a crash) |
 | `support/stats_gen.lua` | `statistics.sqlite3` generator: days with gaps, two sessions a day, fb2 page count change, reading back and forth, dense rows for perf; expected days computed from the rows |
 | `support/app.lua` | The plugin flows without widgets: wizard (build → matchAll → card decisions), sync (build → engine), legacy start (`HardcoverSettings:store()` migration) |
-| `support/ui.lua` | The real `main.lua`, `wizard.lua` and `sync_progress.lua` over inert KOReader widgets; `UIManager:show` records the screens in `Ui.shown` |
+| `support/ui.lua` | The real `main.lua`, `wizard.lua`, `sync_progress.lua`, menu, book page and pending screen over inert KOReader widgets; `UIManager:show` records the screens in `Ui.shown` |
 | `third_round_e2e.lua` | Sync now from `startSync` with legacy links and ISBN auto-accept, a book off the shelf before any status went out, a choice recorded during an interrupted send, a stuck quote of a replaced link |
 | `sync_e2e.lua` | 1: 60 days on 4 books |
 | `resilience_e2e.lua` | 2, 3, 8: every failure kind injected at every request position of a sync, then a rerun must converge |
 | `rules_e2e.lua` | 4-7: unconfirmed match, shelf ahead and conflicts, re-derived days, edition change |
 | `legacy_e2e.lua` | 10-13: user of the old plugin |
 | `flat_days_e2e.lua` | Days without a new page (1746 KOReader pages, 497 in the edition): settled offline, out of every count, back in the queue once grown; daily = 0; no edition pages |
+| `screens_e2e.lua` | The menu order, the wizard summary count, the book page data and the reminder on book close over the pending view; times of the book page data and of the reminder check |
 | `perf_e2e.lua` | 9: deriveDays on 20 000 rows, scanBooks of 200 books, heap growth over 46 books |
 
 Measurements print at the end of the run. Times are wall clock on this Mac; the device is about 10x slower. Sidecar reads are in memory here, so `scanBooks` excludes their disk cost.

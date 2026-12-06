@@ -1,4 +1,6 @@
 -- Store part: plan items, the send queue and runs. Mixed into store.lua, which owns the connection and helpers.
+local FINISHED = require("hardcoveroffline/lib/constants/hardcover").STATUS.FINISHED
+
 local Plan = {}
 
 local ATTENTION_STATES = "'unlinked', 'needs_confirm', 'no_pages', 'conflict', 'error'"
@@ -43,23 +45,29 @@ function Plan:pendingCount()
 end
 
 -- Per book with an active link: records as pendingCount counts them, and flat days newer than the last day that
--- reached Hardcover (older ones are behind a page that went out).
-local function pendingRows(self)
-  return self.queryRows(([[
+-- reached Hardcover (older ones are behind a page that went out). group (a volume group key or a lone book's id)
+-- narrows it to that book.
+local function pendingRows(self, group)
+  local only = group and "AND coalesce(link.volume_group, link.book_id) = ?" or ""
+  local sql = ([[
     WITH entry AS (
       SELECT action.book_id, book.title, link.volume_group, action.type, action.key, action.state, action.sent_at,
         coalesce((%s), 0) AS sendable,
         link.confirmed = 1 AND action.state = 'skipped' AND action.last_error IS 'flat'
           AND action.key > coalesce((SELECT max(sent.key) FROM action sent
             WHERE sent.link_id = link.id AND sent.type = 'day' AND sent.sent_at IS NOT NULL), '') AS flat
-      %s WHERE link.active = 1)
+      %s WHERE link.active = 1 %s)
     SELECT book_id, title, volume_group, sum(sendable) + sum(state = 'sending') AS records,
       sum(sendable AND type = 'day') AS days, sum(flat) AS flat_days,
-      sum(type = 'day' AND sent_at IS NOT NULL) AS sent_days,
+      sum(type = 'day' AND sent_at IS NOT NULL) AS sent_days, max(sent_at) AS last_sent,
       substr(min(CASE WHEN flat OR sendable AND type = 'day' THEN key END), 7) AS first_day,
       substr(max(CASE WHEN flat OR sendable AND type = 'day' THEN key END), 7) AS last_day
     FROM entry GROUP BY book_id
-  ]]):format(sendableWhere(self.MAX_ATTEMPTS), SENDABLE_FROM))
+  ]]):format(sendableWhere(self.MAX_ATTEMPTS), SENDABLE_FROM, only)
+  if group then
+    return self.queryRows(sql, group)
+  end
+  return self.queryRows(sql)
 end
 
 local function earliest(a, b)
@@ -85,9 +93,9 @@ local function leadOf(self, row, leads)
 end
 
 -- Keyed by the book_id of the book or of its group's lead.
-local function pendingByBook(self)
+local function pendingByBook(self, group)
   local books, leads = {}, {}
-  for _, row in ipairs(pendingRows(self)) do
+  for _, row in ipairs(pendingRows(self, group)) do
     local lead = leadOf(self, row, leads)
     local book = books[lead.book_id] or { book_id = lead.book_id, title = lead.title, records = 0, days = 0,
       flat_days = 0, sent_days = 0 }
@@ -96,6 +104,7 @@ local function pendingByBook(self)
       book[field] = book[field] + row[field]
     end
     book.first_day, book.last_day = earliest(row.first_day, book.first_day), latest(row.last_day, book.last_day)
+    book.last_sent = latest(row.last_sent, book.last_sent)
   end
   return books
 end
@@ -114,10 +123,25 @@ function Plan:pendingSummary()
   return summary
 end
 
+-- Only the book's own rows: the whole view costs about 400 ms on the device with a two-month backlog.
 function Plan:bookPending(book_id)
-  local members = self:volumeGroup(book_id)
+  local members, link = self:volumeGroup(book_id), self:activeLink(book_id)
   local lead = members and members[#members].book_id or book_id
-  return pendingByBook(self)[lead] or { records = 0, days = 0, flat_days = 0, sent_days = 0 }
+  return pendingByBook(self, link and link.volume_group or book_id)[lead]
+    or { records = 0, days = 0, flat_days = 0, sent_days = 0 }
+end
+
+-- For the reminder on book close, cheaper than pendingSummary: the count, the oldest record and whether a finished
+-- book waits among them.
+function Plan:pendingSince()
+  local since = self.queryRow("SELECT count(*) AS records, min(action.occurred_at) AS oldest "
+    .. sendable(self.MAX_ATTEMPTS))
+  since.finished = false
+  for _, status in ipairs(self.queryRows("SELECT action.payload " .. sendable(self.MAX_ATTEMPTS)
+    .. " AND action.type = 'status'")) do
+    since.finished = since.finished or status.payload.status_id == FINISHED
+  end
+  return since
 end
 
 function Plan:hasSuccessfulRun()

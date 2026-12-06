@@ -1,4 +1,5 @@
--- The real main.lua, wizard.lua and sync_progress.lua over inert widgets: every KOReader UI module is a stub whose
+-- The real main.lua, wizard.lua, sync_progress.lua, the menu, the book page and the pending screen over inert
+-- widgets: every KOReader UI module is a stub whose
 -- methods do nothing and whose new() returns the options table, so a test reads what a screen was given.
 -- UIManager:show records the widgets in Ui.shown. Cards and pages are stubbed too: the wizard's choice of books and
 -- the hand-over to sending are under test, not the drawing.
@@ -34,6 +35,9 @@ function Ui.load()
         main = require("main"),
         wizard = require("hardcoveroffline/lib/ui/wizard"),
         sync_progress = require("hardcoveroffline/lib/ui/sync_progress"),
+        menu = require("hardcoveroffline/lib/ui/hardcover_menu"),
+        book_page = require("hardcoveroffline/lib/ui/book_page"),
+        pending = require("hardcoveroffline/lib/ui/pending"),
       }
     end)
     table.remove(searchers)

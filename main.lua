@@ -187,7 +187,7 @@ function HardcoverApp:openAttention()
 end
 
 -- The same card as in the wizard, for the open book; a book never matched is matched first.
-function HardcoverApp:openBookCard()
+function HardcoverApp:openBookCard(on_saved)
   local book_id = self.ui.document and self.settings:ensureBook(self.ui.document.file)
   if not book_id then
     return
@@ -197,7 +197,7 @@ function HardcoverApp:openBookCard()
     if not (item and item.candidates) and not services.store:activeLink(book_id) then
       services.matcher:matchAll({ book_id })
     end
-    require("hardcoveroffline/lib/ui/book_card").open(services, services.store:book(book_id))
+    require("hardcoveroffline/lib/ui/book_card").open(services, services.store:book(book_id), on_saved)
   end)
 end
 
@@ -234,20 +234,32 @@ function HardcoverApp:onCloseDocument()
   local md5 = self.ui.doc_settings and self.ui.doc_settings:readSetting("partial_md5_checksum")
   local store = md5 and self.settings:store()
   local book = store and store:bookByMd5(md5)
-  if not (book and store:activeLink(book.id)) then
-    return
+  if book and store:activeLink(book.id) then
+    local started, days = time.now(), {}
+    local ok, err = pcall(store.transaction, store, function()
+      days = require("hardcoveroffline/lib/sources/koreader"):deriveDays(md5, self.ui)
+    end)
+    if not ok then
+      logger.warn("Hardcover: deriveDays failed", err)
+      Log.event("error", { where = "close_book", message = err })
+    end
+    local ms = time.to_ms(time.since(started))
+    logger.dbg("Hardcover: deriveDays", ms, "ms")
+    Log.event("close_book", { book_id = book.id, days = #days, ms = ms })
   end
-  local started, days = time.now(), {}
-  local ok, err = pcall(store.transaction, store, function()
-    days = require("hardcoveroffline/lib/sources/koreader"):deriveDays(md5, self.ui)
-  end)
-  if not ok then
-    logger.warn("Hardcover: deriveDays failed", err)
-    Log.event("error", { where = "close_book", message = err })
+  self:remind()
+end
+
+-- Shown on the next tick: the file manager opens after the close and would cover a message shown now.
+function HardcoverApp:remind()
+  local started = time.now()
+  local text = require("hardcoveroffline/lib/reminder").due(self.settings:store(), Token)
+  if text then
+    Log.event("reminder", { ms = time.to_ms(time.since(started)) })
+    UIManager:nextTick(function()
+      UIManager:show(InfoMessage:new { text = text, timeout = 5 })
+    end)
   end
-  local ms = time.to_ms(time.since(started))
-  logger.dbg("Hardcover: deriveDays", ms, "ms")
-  Log.event("close_book", { book_id = book.id, days = #days, ms = ms })
 end
 
 function HardcoverApp:onEndOfBook()

@@ -1,0 +1,164 @@
+-- The screens over the pending view: the menu, the book page, the wizard summary and the reminder on book close.
+-- Widgets are inert (support/ui.lua): what a screen was given is checked, not its drawing.
+local Env = require("spec/e2e/support/env")
+local App = require("spec/e2e/support/app")
+local Fake = require("spec/e2e/support/fake_hardcover")
+local Fixtures = require("spec/e2e/support/fixtures")
+local Ui = require("spec/e2e/support/ui")
+
+local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
+local Reminder = require("hardcoveroffline/lib/reminder")
+local Store = require("hardcoveroffline/lib/store")
+local Token = require("hardcoveroffline/lib/token")
+local UIManager = require("ui/uimanager")
+
+local DAY = 24 * 3600
+
+-- HardcoverSettings as the menu and the book page use it; Token reads the same values.
+local function settingsWith(values)
+  local settings = {
+    readSetting = function(_, key) return values[key] end,
+    updateSetting = function(_, key, value) values[key] = value end,
+    store = function() return Store end,
+    ensureBook = function(_, file) return Store:bookByMd5(file:match("([^/]+)%.epub$")).id end,
+    menuConfirm = function() return false end,
+  }
+  Token.settings = settings
+  return settings
+end
+
+local function texts(items)
+  local result = {}
+  for _, item in ipairs(items) do
+    table.insert(result, item.text)
+  end
+  return result
+end
+
+-- One book decided in the wizard (Read, daily progress), nothing sent yet.
+local function decidedBook()
+  local book = Fixtures.book(1)
+  App.device({ book })
+  App.wizard(Fake:new(Fixtures.catalog({ book })), Fixtures.confirmAll)
+  return book, Store:bookByMd5(book.md5).id
+end
+
+local function readerUi(book)
+  return { document = { file = App.bookPath(book), getPageCount = function() return 100 end },
+    doc_props = { display_title = book.title }, getCurrentPage = function() return 41 end,
+    doc_settings = { readSetting = function() return book.md5 end } }
+end
+
+describe("Menu", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  it("orders sync, waiting to send, needs attention, current book, wizard, settings; «More» is gone", function()
+    local book, other = Fixtures.book(1), Fixtures.book(2)
+    App.device({ book, other })
+    App.wizard(Fake:new(Fixtures.catalog({ book })), Fixtures.confirmAll)
+    Store:savePlanItem({ book_id = Store:bookByMd5(other.md5).id, state = "unlinked" })
+    local menu = Ui.load().menu:new { settings = settingsWith({ token = "t" }), plugin = {}, ui = readerUi(book) }
+    local items = menu:items()
+    expect.same(texts(items), { "First sync · 2 books", "Waiting to send", "Needs attention (1)",
+      "Current book: Synthetic Book 1", "Wizard", "Settings" })
+    expect.eq(items[2].mandatory, Store:pendingCount() .. " records", "the same count as the sync row")
+  end)
+
+  it("signed out offers signing in and hides waiting to send; outside a book there is no current book", function()
+    App.device({ Fixtures.book(1) })
+    local items = Ui.load().menu:new { settings = settingsWith({}), plugin = {}, ui = {} }:items()
+    expect.same(texts(items), { "Sign in to Hardcover", "Wizard", "Settings" })
+  end)
+end)
+
+describe("Wizard summary", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  it("counts the records the store says the next sync sends, not only cards opened in this session", function()
+    local _, book_id = decidedBook()
+    local wizard = Ui.load().wizard:new { store = Store }
+    wizard.books = { Store:book(book_id) }
+    local records = Store:bookPending(book_id).records
+    expect.ok(records > 1, "status, dates and days wait")
+    expect.eq(wizard:summaryRows(600)[1].detail:match("(%d+) records$"), tostring(records))
+  end)
+end)
+
+describe("Book page", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  it("shows the journal's status, edition pages, reading time and what waits; a status saves via the journal",
+    function()
+      local book, book_id = decidedBook()
+      local ui = readerUi(book)
+      local settings = settingsWith({ token = "t" })
+      local BookPage = Ui.load().book_page -- loads hardcover.lua with the widget stubs
+      local page = setmetatable({ store = Store, book_id = book_id, ui = ui, settings = settings,
+        hardcover = require("hardcoveroffline/lib/hardcover"):new { settings = settings, ui = ui } },
+        { __index = BookPage })
+      local ms = Env.timed(function() page:load() end)
+      expect.eq(page.status, HARDCOVER.STATUS.FINISHED, "the wizard's decision")
+      expect.eq(page:progress(), "41% · p. 164 of 400", "the open page mapped onto the edition")
+      local reading, hardcover = page:readingFacts(), page:hardcoverFacts()
+      expect.ok(reading[3][2]:match("^%d+ h %d+ min$") or reading[3][2]:match("^%d+ min$"), reading[3][2])
+      expect.eq(hardcover[1][2], Store:bookPending(book_id).records .. " records")
+      expect.eq(hardcover[#hardcover][2], "–", "nothing sent yet")
+      note(string.format("book page data (store, statistics, pending view): %.1f ms here", ms))
+
+      page.hardcover:recordStatus(ui.document.file, HARDCOVER.STATUS.DNF, "user")
+      page:load()
+      expect.eq(page.status, HARDCOVER.STATUS.DNF, "the newest status action wins over the plan item")
+    end)
+end)
+
+describe("Reminder on book close", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  it("reminds once a day about a finished book waiting, with the sign-in expiry from day 150", function()
+    local book, book_id = decidedBook()
+    local now = os.time()
+    settingsWith({ oauth = { access = "a", refresh = "r", refresh_issued_at = now - 151 * DAY } })
+    local since = Store:pendingSince()
+    expect.eq(since.records, Store:pendingCount())
+    expect.eq(since.finished, true, "the decided Read status waits")
+    local app = Ui.app(App.services())
+    app.settings, app.ui = settingsWith({ oauth = { access = "a", refresh = "r", refresh_issued_at = now - 151 * DAY } }),
+      readerUi(book)
+    local shown
+    UIManager.nextTick = function(_, fn) shown = fn end
+    app:onCloseDocument()
+    UIManager.nextTick = function() end
+    expect.ok(shown, "a reminder is due")
+    shown()
+    local text = Ui.lastWith("text").text
+    expect.ok(text:find("waiting since", 1, true), text)
+    expect.ok(text:find("Hardcover sign-in expires", 1, true), text)
+    expect.eq(Reminder.due(Store, Token), nil, "once a day")
+    expect.ok(Store:bookPending(book_id).records > 0)
+  end)
+
+  it("costs little on 46 books waiting: the check stays far below the close budget", function()
+    local books = {}
+    for n = 1, 46 do
+      books[n] = Fixtures.book(n, { span = 60, final_pct = n % 3 == 0 and 0.5 or 1 })
+    end
+    App.device(books)
+    App.wizard(Fake:new(Fixtures.catalog(books), { record_args = false }), Fixtures.confirmAll)
+    settingsWith({ token = "t" })
+    local cold = Env.timed(function() Store:pendingSince() end)
+    local check = Env.timed(function() Reminder.due(Store, Token) end)
+    local summary = Env.timed(function() Store:pendingSummary() end)
+    local book = Env.timed(function() Store:bookPending(Store:bookByMd5(books[1].md5).id) end)
+    note(string.format("reminder check on 46 books, %d records: first %.1f ms, then %.1f ms here "
+      .. "(pendingSummary %.1f ms, bookPending of one book %.1f ms)", Store:pendingCount(), cold, check, summary, book))
+    expect.le(check, 20, "reminder check ms")
+  end)
+end)
