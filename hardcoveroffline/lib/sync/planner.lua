@@ -20,7 +20,6 @@ local Planner = {
   REMOVED_REASON = "removed_from_shelf",
   -- decisions counts planner:decide calls; fresh is what the last build that read the shelf saw of it. A run takes
   -- the build only if no decision came after it: a decision queues actions the build did not compare with the shelf.
-  -- fresh.flat: the days that build settled flat, reported with the run.
   decisions = 0,
   fresh = nil,
 }
@@ -132,7 +131,7 @@ function Planner:buildPlan()
   end
   summary.actions = self.store:pendingCount()
   summary.attention = #self.store:attention()
-  Planner.fresh = { decisions = Planner.decisions, at = os.time(), flat = self.flat }
+  Planner.fresh = { decisions = Planner.decisions, at = os.time() }
   return summary
 end
 

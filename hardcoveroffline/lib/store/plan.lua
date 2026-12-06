@@ -118,7 +118,7 @@ end
 -- The pending view every screen shows: books with something to send or a flat day, and the totals.
 function Plan:pendingSummary()
   local summary = { books = {}, records = 0, flat_days = 0,
-    last_sync = self.queryRow("SELECT max(finished_at) AS at FROM sync_run WHERE result = 'ok'").at }
+    last_sync = self:lastSync() }
   for _, book in pairs(pendingByBook(self)) do
     if book.records > 0 or book.flat_days > 0 then
       table.insert(summary.books, book)
@@ -150,8 +150,12 @@ function Plan:pendingSince()
   return since
 end
 
+function Plan:lastSync()
+  return self.queryRow("SELECT max(finished_at) AS at FROM sync_run WHERE result = 'ok'").at
+end
+
 function Plan:hasSuccessfulRun()
-  return self.queryRow("SELECT 1 AS ok FROM sync_run WHERE result = 'ok' LIMIT 1") ~= nil
+  return self:lastSync() ~= nil
 end
 
 function Plan:startRun()

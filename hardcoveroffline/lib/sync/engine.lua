@@ -196,7 +196,8 @@ function Engine:run(on_progress, on_done)
     on_done(self.result)
     return
   end
-  self.result.flat = Planner.fresh.flat
+  -- The flat days the «Waiting to send» screen showed, settled offline on close or by this build.
+  self.result.flat = self.store:pendingSummary().flat_days
   Planner.fresh = nil
   self.started = Log.now()
   Trapper:wrap(function()

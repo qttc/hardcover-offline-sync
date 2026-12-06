@@ -253,7 +253,10 @@ end
 -- Shown on the next tick: the file manager opens after the close and would cover a message shown now.
 function HardcoverApp:remind()
   local started = time.now()
-  local text = require("hardcoveroffline/lib/reminder").due(self.settings:store(), Token)
+  local ok, text = pcall(require("hardcoveroffline/lib/reminder").due, self.settings:store(), Token)
+  if not ok then
+    return Log.event("error", { where = "reminder", message = tostring(text):sub(1, 200) })
+  end
   if text then
     Log.event("reminder", { ms = time.to_ms(time.since(started)) })
     UIManager:nextTick(function()

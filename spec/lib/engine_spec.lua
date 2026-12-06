@@ -72,6 +72,7 @@ local function fakeStore()
     return rows
   end
   function store:pendingCount() return #self:actionsInState("pending") end
+  function store:pendingSummary() return { flat_days = 0 } end
   function store:startRun() return 1 end
   function store:finishRun(id, result) self.runs[id] = result end
   return store

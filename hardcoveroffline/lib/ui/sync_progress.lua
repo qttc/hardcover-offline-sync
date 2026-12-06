@@ -142,7 +142,6 @@ local function resultBody(result, width)
 end
 
 function SyncProgress:onDone(result)
-  self.store:meta("last_sync", os.time())
   local attention = #self.store:attention()
   local row = { { text = _("Close"), callback = function() self:close() end } }
   if attention > 0 then

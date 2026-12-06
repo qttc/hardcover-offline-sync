@@ -130,7 +130,7 @@ function HardcoverMenu:settingsItems()
   if Token:saved() then
     table.insert(items, 1, self:accountItem())
   end
-  local last_sync = tonumber(store:meta("last_sync"))
+  local last_sync = store:lastSync()
   if last_sync then
     table.insert(items, { text = T(_("Last sync: %1"), _.date(last_sync) .. ", " .. os.date("%H:%M", last_sync)),
       enabled = false })
