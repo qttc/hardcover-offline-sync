@@ -168,11 +168,38 @@ function Plan:finishRun(run_id, result, sent, failed)
     os.time(), result, sent, failed, run_id)
 end
 
+local OUTCOME_COUNTS = { "sent", "failed", "days" }
+local OUTCOME_LATEST = { "last_day", "pages", "pages_before", "status_id", "status_at", "rating", "last_at", "error" }
+
+-- A volume group is one book of the run under its lead, as in the pending view; its status and rating are the
+-- lead's, the other volumes' are never sent.
+local function foldVolumes(self, rows)
+  local books, by_id, leads = {}, {}, {}
+  for _, row in ipairs(rows) do
+    local lead = leadOf(self, row, leads)
+    local book = by_id[lead.book_id]
+    if not book then
+      row.book_id, row.title = lead.book_id, lead.title
+      by_id[lead.book_id] = row
+      table.insert(books, row)
+    else
+      for _, field in ipairs(OUTCOME_COUNTS) do
+        book[field] = book[field] + row[field]
+      end
+      for _, field in ipairs(OUTCOME_LATEST) do
+        book[field] = latest(row[field], book[field])
+      end
+      book.first_day = earliest(row.first_day, book.first_day)
+    end
+  end
+  return books
+end
+
 -- Per book, what the run sent and what failed in it: days and their range, the page reached and the page sent
 -- before the run, the status and rating that went out. Days only carry progress_pages in sent_payload.
 function Plan:runOutcome(run_id)
-  return self.queryRows([[
-    SELECT book.id AS book_id, book.title, book.authors, link.edition_pages,
+  return foldVolumes(self, self.queryRows([[
+    SELECT book.id AS book_id, book.title, book.authors, link.edition_pages, link.volume_group,
       sum(action.state = 'sent') AS sent, sum(action.state = 'failed') AS failed,
       sum(action.state = 'sent' AND action.type = 'day') AS days,
       substr(min(CASE WHEN action.state = 'sent' AND action.type = 'day' THEN action.key END), 7) AS first_day,
@@ -191,7 +218,7 @@ function Plan:runOutcome(run_id)
     FROM action JOIN book ON book.id = action.book_id JOIN link ON link.id = action.link_id
     WHERE action.run_id = ? AND action.state IN ('sent', 'failed')
     GROUP BY action.book_id
-  ]], run_id, run_id)
+  ]], run_id, run_id))
 end
 
 -- The run's times and the last successful run before it: «after 11 days offline», «first sync».
