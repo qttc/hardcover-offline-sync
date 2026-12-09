@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-09
+
+### Fixed
+
+- On PocketBook, Wi-Fi the plugin turned on for a sync stayed powered after the sync: KOReader only disconnects there. The plugin now powers the radio off too.
+- The sync result lists only what happened: lines with a count of 0 are left out.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added

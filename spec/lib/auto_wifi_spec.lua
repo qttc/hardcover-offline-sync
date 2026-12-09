@@ -1,12 +1,17 @@
-local MODULES = { "ui/network/manager", "ui/uimanager", "ui/widget/infomessage", "hardcoveroffline/lib/l10n",
+local MODULES = { "device", "ffi/inkview", "ui/network/manager", "ui/uimanager", "ui/widget/infomessage", "hardcoveroffline/lib/l10n",
   "hardcoveroffline/lib/auto_wifi" }
 
 describe("AutoWifi.whenConnected", function()
-  local network, shown, AutoWifi
+  local network, shown, AutoWifi, device, power
 
   before_each(function()
     network = { connected = false, turned_on = 0 }
     function network:isConnected() return self.connected end
+    function network:disableWifi() self.connected = false end
+    device, power = { pocketbook = false }, nil
+    function device:isPocketBook() return self.pocketbook end
+    package.loaded["device"] = device
+    package.loaded["ffi/inkview"] = { WiFiPower = function(on) power = on end }
     function network:turnOnWifiAndWaitForConnection(callback)
       self.turned_on = self.turned_on + 1
       callback()
@@ -49,5 +54,22 @@ describe("AutoWifi.whenConnected", function()
     assert.are.equal(0, runs)
     assert.are.equal(0, network.turned_on)
     assert.are.equal("Airplane mode is on: turn it off to reach Hardcover.", shown[1] and shown[1].text)
+  end)
+
+  it("turns off on PocketBook the radio it powered for the sync, not only the connection", function()
+    device.pocketbook = true
+    AutoWifi.whenConnected(function() end)
+    assert.is_true(AutoWifi.release())
+    assert.is_false(network.connected)
+    assert.are.equal(0, power)
+    assert.is_false(AutoWifi.release(), "only once")
+  end)
+
+  it("leaves Wi-Fi the user turned on", function()
+    device.pocketbook = true
+    network.connected = true
+    AutoWifi.whenConnected(function() end)
+    assert.is_false(AutoWifi.release())
+    assert.is_nil(power)
   end)
 end)

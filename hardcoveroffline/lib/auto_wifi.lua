@@ -1,4 +1,5 @@
 local InfoMessage = require("ui/widget/infomessage")
+local Device = require("device")
 local NetworkMgr = require("ui/network/manager")
 local UIManager = require("ui/uimanager")
 
@@ -30,6 +31,11 @@ function AutoWifi.release()
   end
   AutoWifi.turned_on = false
   NetworkMgr:disableWifi()
+  -- KOReader's PocketBook turnOffWifi only disconnects: the radio stays powered and the status bar keeps the
+  -- Wi-Fi icon on (device find 09.12). turnOnWifi powers it with WiFiPower(1), this undoes that.
+  if Device:isPocketBook() then
+    require("ffi/inkview").WiFiPower(0)
+  end
   return true
 end
 

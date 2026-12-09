@@ -116,12 +116,15 @@ function SyncProgress:stop()
   self.engine:stop()
 end
 
+-- Only the lines that say something: a count of 0 is left out.
 local function resultText(result, wifi_off)
-  local lines = {
-    T(_("Sent: %1"), result.sent or 0),
-    T(_("Skipped, already the same or newer on Hardcover: %1"), result.skipped or 0),
-    T(_("Not sent, will go next time: %1"), result.failed or 0),
-  }
+  local lines = { T(_("Sent: %1"), result.sent or 0) }
+  if (result.skipped or 0) > 0 then
+    table.insert(lines, T(_("Skipped, already the same or newer on Hardcover: %1"), result.skipped))
+  end
+  if (result.failed or 0) > 0 then
+    table.insert(lines, T(_("Not sent, will go next time: %1"), result.failed))
+  end
   if (result.flat or 0) > 0 then
     table.insert(lines, _.plural(result.flat, "%1 day without a new page", "%1 days without a new page"))
   end
