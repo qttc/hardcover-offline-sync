@@ -62,10 +62,12 @@ function Plate.caps(text)
     :gsub(THIN_SPACE .. "$", ""))
 end
 
--- style: "bold", "italic" or nil; align: "left" (default) or "center". Wraps when longer than width.
-function Plate.text(text, size, width, style, align)
+-- style: "bold", "italic" or nil; align: "left" (default), "center" or "right". Wraps when longer than width;
+-- height cuts the text at whole lines with an ellipsis.
+function Plate.text(text, size, width, style, align, height)
   return TextBoxWidget:new { text = text, width = width, alignment = align or "left", bold = style == "bold",
-    face = face(style == "italic" and ITALIC or SERIF, size), fgcolor = INK }
+    face = face(style == "italic" and ITALIC or SERIF, size), fgcolor = INK, height = height,
+    height_adjust = height ~= nil, height_overflow_show_ellipsis = height ~= nil }
 end
 
 function Plate.kicker(text, width, align)
@@ -125,7 +127,8 @@ function Bar:paintTo(bb, x, y)
   bb:paintRect(x + border, y + reach + border, w - 2 * border, h - 2 * border, Blitbuffer.COLOR_WHITE)
   bb:paintRect(x, y + reach, math.floor(w * math.min(self.pct, 1)), h, INK)
   if self.tick then
-    bb:paintRect(x + math.floor(w * math.min(self.tick, 1)), y, scaled(2), h + 2 * reach, INK)
+    local tick_w = scaled(2)
+    bb:paintRect(x + math.min(math.floor(w * self.tick), w - tick_w), y, tick_w, h + 2 * reach, INK)
   end
 end
 
@@ -133,7 +136,7 @@ function Plate.bar(pct, tick, width)
   return Bar:new { pct = pct, tick = tick, dimen = Geom:new { w = width, h = scaled(23) } }
 end
 
-local ROMAN = { { 50, "l" }, { 40, "xl" }, { 10, "x" }, { 9, "ix" }, { 5, "v" }, { 4, "iv" }, { 1, "i" } }
+local ROMAN = { { 100, "c" }, { 90, "xc" }, { 50, "l" }, { 40, "xl" }, { 10, "x" }, { 9, "ix" }, { 5, "v" }, { 4, "iv" }, { 1, "i" } }
 
 function Plate.roman(n)
   local text = ""

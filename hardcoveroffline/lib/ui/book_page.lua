@@ -6,7 +6,6 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
 local ImageWidget = require("ui/widget/imagewidget")
 local Notification = require("ui/widget/notification")
-local OverlapGroup = require("ui/widget/overlapgroup")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local time = require("ui/time")
@@ -83,8 +82,12 @@ local function cover(file, title, w, h)
   end
   local border, padding = Plate.scaled(1), Plate.scaled(6)
   local inner = Geom:new { w = w - 2 * (border + padding), h = h - 2 * (border + padding) }
-  return FrameContainer:new { bordersize = border, padding = padding,
-    CenterContainer:new { dimen = inner, Plate.text(title, 12, inner.w, "bold", "center") } }
+  local label = Plate.text(title, 12, inner.w, "bold", "center")
+  if label:getSize().h > inner.h then -- a long title would run over the frame
+    label:free()
+    label = Plate.text(title, 12, inner.w, "bold", "center", inner.h)
+  end
+  return FrameContainer:new { bordersize = border, padding = padding, CenterContainer:new { dimen = inner, label } }
 end
 
 function BookPage:header(width)
@@ -130,12 +133,13 @@ function BookPage:progress()
   return pct, sent_pct, T(_("page %1 of %2"), current, pages)
 end
 
+-- Side by side, not overlapped: a TextBoxWidget paints its whole width, the second would wipe the first.
 function BookPage:progressBar(width)
   local pct, sent_pct, caption = self:progress()
-  local left = Plate.text(caption, 15, width)
+  local share_w = Plate.scaled(60)
   return VerticalGroup:new { align = "left", Plate.space(16), Plate.bar(pct, sent_pct, width),
-    OverlapGroup:new { dimen = Geom:new { w = width, h = left:getSize().h }, left,
-      Plate.text(math.floor(pct * 100 + 0.5) .. "%", 15, width, nil, "right") } }
+    HorizontalGroup:new { Plate.text(caption, 15, width - share_w),
+      Plate.text(math.floor(pct * 100 + 0.5) .. "%", 15, share_w, nil, "right") } }
 end
 
 local function duration(seconds)
@@ -145,7 +149,8 @@ end
 
 function BookPage:facts(width)
   local stats = self.stats
-  return Plate.tally({ { stats and stats.days or "–", _("days") }, { stats and duration(stats.seconds) or "–", _("read") },
+  return Plate.tally({ { stats and stats.days or "–", _.plural(stats and stats.days or 0, "day", "days") },
+    { stats and duration(stats.seconds) or "–", _("read") },
     { stats and _.date(stats.first.first_at) or "–", _("started") } }, width, 25)
 end
 
