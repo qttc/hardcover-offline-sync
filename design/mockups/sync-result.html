@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sync result</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #111; --g1: #555; --g2: #9a9a9a; --g3: #d6d6d6; --paper: #fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e4e4e4; font-family: "Noto Sans", sans-serif; color: var(--ink); }
+  main { padding: 32px 24px 56px; }
+  h1 { font: 700 24px "Noto Serif"; margin: 0 0 6px; }
+  .intro { color: #444; max-width: 780px; line-height: 1.5; margin: 0 0 28px; font-size: 15px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 40px 32px; }
+  figure { margin: 0; }
+  figcaption { margin-top: 14px; max-width: 536px; font-size: 14px; line-height: 1.45; }
+  figcaption b { display: block; font-size: 16px; margin-bottom: 2px; }
+
+  /* PocketBook 634 at half scale, grayscale only */
+  .device { width: 536px; height: 724px; background: var(--paper); outline: 8px solid #2b2b2b; display: flex; flex-direction: column; overflow: hidden; filter: grayscale(1); }
+  .titlebar { height: 52px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--ink); font-weight: 700; font-size: 17px; }
+  .titlebar .x { font-size: 22px; font-weight: 400; }
+  .buttons { height: 52px; flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-top: 1px solid var(--ink); }
+  .buttons span { display: grid; place-items: center; font-weight: 700; font-size: 17px; padding: 0 12px; }
+  .buttons span + span { border-left: 1px solid var(--ink); }
+  .buttons span.primary { background: var(--ink); color: var(--paper); }
+
+  /* bookplate */
+  .plate { flex: 1; min-height: 0; padding: 30px 36px 18px; display: flex; flex-direction: column; }
+  .head { text-align: center; }
+  .k { font: 600 12px "Noto Sans"; letter-spacing: .24em; text-transform: uppercase; }
+  .head h2 { margin: 10px 0 0; font: 400 30px/1.2 "Noto Serif"; }
+  .head .sub { margin-top: 6px; font: italic 400 14px "Noto Serif"; color: var(--g1); }
+  .fl { display: flex; align-items: center; gap: 12px; margin: 18px 0 6px; }
+  .fl::before, .fl::after { content: ""; flex: 1; border-top: 1px solid var(--ink); }
+  .group { margin: 12px 0 2px; font: 600 11.5px "Noto Sans"; letter-spacing: .2em; text-transform: uppercase; color: var(--g1); display: flex; justify-content: space-between; }
+  .books { list-style: none; padding: 0; margin: 0; }
+  .books li { display: grid; grid-template-columns: 30px 1fr auto; gap: 4px 10px; padding: 10px 0; border-bottom: 1px solid var(--g3); align-items: baseline; }
+  .books.tight li { padding: 7px 0; }
+  .books .n { font: italic 400 15px "Noto Serif"; color: var(--g1); }
+  .books .t { font: 700 16px "Noto Serif"; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .books .v { font: 400 14px "Noto Serif"; white-space: nowrap; }
+  .books .s { grid-column: 2 / 4; font: italic 400 13px "Noto Serif"; color: var(--g1); margin-top: -3px; }
+  .books li.more { border-bottom: 0; }
+  .books li.more .t { font-weight: 400; font-style: italic; }
+  .end { margin-top: auto; padding-top: 12px; text-align: center; font: italic 400 13px/1.5 "Noto Serif"; color: var(--g1); }
+
+  /* single record: the one book takes the stage */
+  .solo { margin: 26px 0 0; text-align: center; }
+  .solo .t { font: 700 22px/1.25 "Noto Serif"; }
+  .solo .a { font: italic 400 15px "Noto Serif"; color: var(--g1); margin-top: 4px; }
+  .solo .meter { margin: 22px auto 8px; width: 300px; height: 10px; border: 1px solid var(--ink); position: relative; }
+  .solo .meter span { position: absolute; top: 0; bottom: 0; left: 0; background: var(--ink); }
+  .solo .meter i { position: absolute; top: -5px; bottom: -5px; width: 1.5px; background: var(--ink); }
+  .solo .p { font: 400 14px "Noto Serif"; }
+
+  /* huge journal: counts by status, groups */
+  .tally { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; margin: 6px 0 2px; }
+  .tally b { display: block; font: 400 26px/1.15 "Noto Serif"; }
+  .tally span { font: 600 11.5px "Noto Sans"; letter-spacing: .16em; text-transform: uppercase; color: var(--g1); }
+  .tally div + div { border-left: 1px solid var(--g3); }
+  .chips { display: flex; flex-wrap: wrap; gap: 2px 12px; font: 400 14px/1.45 "Noto Serif"; padding: 4px 0 8px; border-bottom: 1px solid var(--g3); }
+  .chips span::after { content: " ·"; color: var(--g2); }
+  .chips span:last-child::after { content: ""; }
+
+  /* interrupted */
+  .state { font: 400 13px "Noto Serif"; white-space: nowrap; }
+  .state.wait { font-style: italic; color: var(--g1); }
+  .notice { margin-top: 14px; border: 1px solid var(--ink); padding: 12px 14px; font: 400 14px/1.45 "Noto Serif"; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sync result: the bookplate, four cases</h1>
+  <p class="intro">Look C, counts in figures. The screen adapts to how much went out: one record gets the book itself, a few books get a numbered list, a months-long journal gets counts and groups, an interrupted run says what still waits. Ornament: one SVG diamond. No paper texture, only lines and type, so e-ink stays crisp.</p>
+
+  <div class="grid">
+
+    <figure>
+      <div class="device">
+        <div class="titlebar"><span></span><span>Sync</span><span class="x">✕</span></div>
+        <div class="plate">
+          <div class="head">
+            <div class="k">Hardcover · 09.12.2026, 21:40</div>
+            <h2>1 day delivered</h2>
+          </div>
+          <div class="fl"><svg width="22" height="14" viewBox="0 0 22 14"><path d="M11 1 L15 7 L11 13 L7 7 Z" fill="#111"/><circle cx="2" cy="7" r="1.6" fill="#111"/><circle cx="20" cy="7" r="1.6" fill="#111"/></svg></div>
+          <div class="solo">
+            <div class="t">Gardens of the Moon</div>
+            <div class="a">Steven Erikson · Malazan #1</div>
+            <div class="meter"><span style="width:37.6%"></span><i style="left:34.8%"></i></div>
+            <div class="p">page 187 of 497 · +14 pages on 09.12</div>
+          </div>
+          <div class="end">Wi-Fi was turned on for the sync and is off again.</div>
+        </div>
+        <div class="buttons"><span>Close</span><span>History</span></div>
+      </div>
+      <figcaption><b>1. One quick sync</b>A single book takes the stage: title, author and series, a bar with a tick where the last sync left off, the pages gained.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="device">
+        <div class="titlebar"><span></span><span>Sync</span><span class="x">✕</span></div>
+        <div class="plate">
+          <div class="head">
+            <div class="k">Hardcover · 09.12.2026, 21:40</div>
+            <h2>3 books, 12 records</h2>
+            <div class="sub">after 11 days offline</div>
+          </div>
+          <div class="fl"><svg width="22" height="14" viewBox="0 0 22 14"><path d="M11 1 L15 7 L11 13 L7 7 Z" fill="#111"/><circle cx="2" cy="7" r="1.6" fill="#111"/><circle cx="20" cy="7" r="1.6" fill="#111"/></svg></div>
+          <ol class="books">
+            <li><span class="n">i.</span><span class="t">Deadhouse Gates</span><span class="v">Read</span><span class="s">finished 05.12, rated 4,5</span></li>
+            <li><span class="n">ii.</span><span class="t">Gardens of the Moon</span><span class="v">7 days</span><span class="s">28.11-09.12, to page 187 of 497</span></li>
+            <li><span class="n">iii.</span><span class="t">The Wise Man's Fear, vol. 2</span><span class="v">3 days</span><span class="s">30.11-04.12, to page 412 of 994</span></li>
+          </ol>
+          <div class="end">1 day without a new page was left out.<br>Wi-Fi was turned on for the sync and is off again.</div>
+        </div>
+        <div class="buttons"><span>Close</span><span>History</span></div>
+      </div>
+      <figcaption><b>2. A few books</b>Up to 7 books: one numbered row each, what went out on the right (days or a status), dates and page below. Finished books first, then by last reading day.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="device">
+        <div class="titlebar"><span></span><span>Sync</span><span class="x">✕</span></div>
+        <div class="plate">
+          <div class="head">
+            <div class="k">Hardcover · first sync · 09.12.2026</div>
+            <h2>46 books, 2 184 records</h2>
+            <div class="sub">reading from 14.03 to 09.12, sent in 38 min</div>
+          </div>
+          <div class="fl"><svg width="22" height="14" viewBox="0 0 22 14"><path d="M11 1 L15 7 L11 13 L7 7 Z" fill="#111"/><circle cx="2" cy="7" r="1.6" fill="#111"/><circle cx="20" cy="7" r="1.6" fill="#111"/></svg></div>
+          <div class="tally"><div><b>31</b><span>read</span></div><div><b>4</b><span>reading</span></div><div><b>11</b><span>abandoned</span></div></div>
+          <div class="group"><span>Read lately</span><span>31</span></div>
+          <ol class="books tight">
+            <li><span class="n">i.</span><span class="t">Deadhouse Gates</span><span class="v">05.12</span></li>
+            <li><span class="n">ii.</span><span class="t">The Name of the Wind</span><span class="v">24.11</span></li>
+            <li><span class="n">iii.</span><span class="t">Isles of the Emberdark</span><span class="v">12.11</span></li>
+            <li class="more"><span class="n"></span><span class="t">and 28 more in All books</span><span class="v"></span></li>
+          </ol>
+          <div class="group"><span>Reading now</span><span>4</span></div>
+          <div class="chips"><span>Gardens of the Moon 38%</span><span>The Wise Man's Fear, vol. 2 41%</span><span>Rhythm of War 12%</span><span>Babel 6%</span></div>
+          <div class="end">1 742 reading days · 63 without a new page left out.<br>Wi-Fi was turned on for the sync and is off again.</div>
+        </div>
+        <div class="buttons"><span>Close</span><span>All books</span></div>
+      </div>
+      <figcaption><b>3. A huge journal</b>The first sync or months offline: counts by status instead of a long list, the last 3 finished books, books in progress in one line with their share. All books opens the full list; 46 rows would scroll for 6 screens on e-ink.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="device">
+        <div class="titlebar"><span></span><span>Sync</span><span class="x">✕</span></div>
+        <div class="plate">
+          <div class="head">
+            <div class="k">Hardcover · 09.12.2026, 21:40</div>
+            <h2>40 of 58 records</h2>
+            <div class="sub">the connection dropped, the rest waits on the reader</div>
+          </div>
+          <div class="fl"><svg width="22" height="14" viewBox="0 0 22 14"><path d="M11 1 L15 7 L11 13 L7 7 Z" fill="#111"/><circle cx="2" cy="7" r="1.6" fill="#111"/><circle cx="20" cy="7" r="1.6" fill="#111"/></svg></div>
+          <ol class="books">
+            <li><span class="n">i.</span><span class="t">Deadhouse Gates</span><span class="state">sent</span><span class="s">Read, rated 4,5</span></li>
+            <li><span class="n">ii.</span><span class="t">The Wise Man's Fear, vol. 2</span><span class="state">sent</span><span class="s">3 days</span></li>
+            <li><span class="n">iii.</span><span class="t">Gardens of the Moon</span><span class="state wait">19 of 25</span><span class="s">6 days wait</span></li>
+            <li><span class="n">iv.</span><span class="t">Bluebeard's Return</span><span class="state wait">differs</span><span class="s">Hardcover has another status: choose in Needs attention</span></li>
+          </ol>
+          <div class="notice">The 18 records that did not go out stay in the journal and go with the next sync. Nothing is sent twice.</div>
+          <div class="end">Wi-Fi was turned on for the sync and is off again.</div>
+        </div>
+        <div class="buttons"><span>Close</span><span class="primary">Needs attention (1)</span></div>
+      </div>
+      <figcaption><b>4. Interrupted or with a conflict</b>The headline says how much went out of how much. Sent books first, then what waits and why. The framed note answers «did I lose anything». Needs attention becomes the main button.</figcaption>
+    </figure>
+
+  </div>
+</main>
+</body>
+</html>
