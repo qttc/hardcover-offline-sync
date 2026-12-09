@@ -81,15 +81,15 @@ const menu = (path, rows, back = true) => `<div class="tabs">${ICONS.map((d, i) 
 
 const renderMain = () => menu("Tools", [
   { t: "Reading statistics", arrow: true },
-  { t: "Hardcover", r: records(TOTAL), arrow: true, act: "go:1" },
+  { t: "Hardcover", arrow: true, act: "go:1" },
   { t: "Progress sync", arrow: true },
   { t: "Terminal emulator" },
   { t: "More tools", arrow: true },
 ], false);
 
 const renderHardcover = () => menu("Tools › Hardcover", [
-  { t: "Sync now", r: records(TOTAL), act: "go:3" },
-  { t: "Waiting to send", r: records(TOTAL), arrow: true, act: "link:book.html" },
+  { t: `Sync now · ${TOTAL} to send`, act: "go:3" },
+  { t: `Waiting to send · ${TOTAL}`, arrow: true, act: "link:book.html" },
   { t: `Needs attention (${ATTENTION.length})`, arrow: true, act: "go:6" },
   { t: "Current book: Gardens of the Moon", arrow: true, act: "link:book.html" },
   { t: "Wizard", act: "link:wizard.html" },
@@ -184,7 +184,7 @@ Kit.start({
   subs: { threshold: { name: "Abandoned threshold (from settings)", host: "settings", overlay: true } },
   notes: {
     main: [
-      "The plugin lives in the Tools tab of the main menu. The count on the right is how many records wait to be sent.",
+      "The plugin sits second in the Tools tab, after Reading insights. KOReader's menu draws no value on the right, so counts go into the item label.",
       "The item's position and its neighbours are illustrative.",
     ],
     hardcover: [

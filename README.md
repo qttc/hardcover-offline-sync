@@ -33,7 +33,7 @@ If your reader is always online and you want live progress on every page turn, t
 
 ## Screenshots
 
-Screens from the design mockups at PocketBook 634 resolution. They use the same strings as the plugin; photos from a device will replace them. The device screens may differ in spacing.
+Screens from the design mockups at PocketBook 634 resolution, with the plugin's English strings as of 0.3.1. Fonts and spacing on the device may differ slightly; photos from a device will replace them.
 
 | First sync | Book card | Summary |
 |---|---|---|
@@ -43,9 +43,13 @@ Screens from the design mockups at PocketBook 634 resolution. They use the same 
 |---|---|---|
 | ![Hardcover menu](docs/screenshots/menu.png) | ![Current book](docs/screenshots/book-page.png) | ![Waiting to send](docs/screenshots/waiting-to-send.png) |
 
-| Sending | Needs attention |
-|---|---|
-| ![Sync progress](docs/screenshots/sync-progress.png) | ![Needs attention](docs/screenshots/needs-attention.png) |
+| Sending | Sync result | After months offline |
+|---|---|---|
+| ![Sync progress](docs/screenshots/sync-progress.png) | ![Sync result](docs/screenshots/sync-result.png) | ![Sync result for a large journal](docs/screenshots/sync-result-large.png) |
+
+| Needs attention |
+|---|
+| ![Needs attention](docs/screenshots/needs-attention.png) |
 
 ## Install
 
