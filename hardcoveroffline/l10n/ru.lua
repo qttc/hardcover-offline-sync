@@ -11,7 +11,7 @@ return {
   ["Needs attention"] = "Требует внимания",
   ["Needs attention (%1)"] = "Требует внимания (%1)",
   ["Settings"] = "Настройки",
-  ["Waiting to send"] = "Ждёт отправки",
+  ["Waiting to send"] = "Ожидает отправки",
   ["Current book: %1"] = "Текущая книга: %1",
   ["Sign in to Hardcover"] = "Войти в Hardcover",
   ["First sync · %1"] = "Первая синхронизация · %1",
@@ -282,7 +282,7 @@ return {
   ["%2 of %1 record"] = { one = "%2 из %1 записи", few = "%2 из %1 записей", many = "%2 из %1 записей" },
   ["next time"] = "в следующий раз",
   ["on Hardcover: %1"] = "на Hardcover: %1",
-  ["another status on Hardcover"] = "на Hardcover другой статус",
+  ["another status on Hardcover"] = "на Hardcover другое",
   ["Hardcover has another status: choose in Needs attention"] =
     "На Hardcover другой статус: выберите в «Требует внимания»",
   ["You stopped the sync, the rest goes next time"] = "Ты остановил отправку, остальное отправится в следующий раз",

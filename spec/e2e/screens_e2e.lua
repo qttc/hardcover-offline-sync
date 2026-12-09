@@ -62,9 +62,9 @@ describe("Menu", function()
     Store:savePlanItem({ book_id = Store:bookByMd5(other.md5).id, state = "unlinked" })
     local menu = Ui.load().menu:new { settings = settingsWith({ token = "t" }), plugin = {}, ui = readerUi(book) }
     local items = menu:items()
-    expect.same(texts(items), { "First sync · 2 books", "Waiting to send", "Needs attention (1)",
-      "Current book: Synthetic Book 1", "Wizard", "Settings" })
-    expect.eq(items[2].mandatory, tostring(Store:pendingCount()), "just the count, the same as the sync row")
+    -- The value sits in the label: KOReader's TouchMenu draws no right-hand column.
+    expect.same(texts(items), { "First sync · 2 books", "Waiting to send · " .. Store:pendingCount(),
+      "Needs attention (1)", "Current book: Synthetic Book 1", "Wizard", "Settings" })
   end)
 
   it("signed out offers signing in and hides waiting to send; outside a book there is no current book", function()
@@ -84,21 +84,21 @@ describe("Menu", function()
     local menu = Ui.load().menu:new { settings = settingsWith({ token = "t" }),
       plugin = { startSync = function() started = true end }, ui = {} }
     local items = menu:items()
-    expect.same(texts(items), { "Sync now", "Wizard", "Settings" }, "no waiting row at 0")
-    expect.ok(items[1].mandatory:find("^all sent "), items[1].mandatory)
+    expect.eq(#items, 3, "no waiting row at 0")
+    expect.ok(items[1].text:find("^Sync now · all sent "), items[1].text)
     items[1].callback()
     expect.eq(started, false, "no sync, no Wi-Fi")
 
     -- The wizard has not seen the book yet: no plan item, as for a book first opened after the sync.
     Store.run("DELETE FROM plan_item WHERE book_id = ?", Store:bookByMd5(book.md5).id)
     items = menu:items()
-    expect.eq(items[1].mandatory, "1 new book", "read in KOReader, not yet in the wizard")
+    expect.eq(items[1].text, "Sync now · 1 new book", "read in KOReader, not yet in the wizard")
     local book_id = Store:bookByMd5(book.md5).id
     Store:upsertAction({ book_id = book_id, link_id = Store:activeLink(book_id).id, type = "rating", key = "rating",
       payload = { rating = 4 }, occurred_at = os.time(), source = "user" })
     items = menu:items()
-    expect.eq(items[1].mandatory, "1 to send · 1 new book", "what waits, then the new books")
-    expect.eq(items[2].mandatory, "1", "the waiting row: just the number")
+    expect.eq(items[1].text, "Sync now · 1 to send · 1 new book", "what waits, then the new books")
+    expect.eq(items[2].text, "Waiting to send · 1", "the waiting row: just the number")
     items[1].callback()
     expect.eq(started, true, "the sync opens the wizard for it")
   end)
