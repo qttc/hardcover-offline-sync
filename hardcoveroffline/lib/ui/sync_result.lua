@@ -192,9 +192,9 @@ function SyncResult:huge()
   return body
 end
 
--- What waits after the run: books the run did not finish, failed ones with Hardcover's answer, conflicts.
+-- What waits after the run and why; also the set of partly sent books, which the sent list leaves out.
 function SyncResult:waitingRows(waiting)
-  local sent, rows = {}, {}
+  local sent, rows, partly = {}, {}, {}
   for _i, book in ipairs(self.outcome) do
     sent[book.book_id] = book
     if book.failed > 0 then
@@ -204,6 +204,7 @@ function SyncResult:waitingRows(waiting)
   for _i, book in ipairs(waiting.books) do
     if book.records > 0 then
       local done = sent[book.book_id] and sent[book.book_id].sent or 0
+      partly[book.book_id] = done > 0
       table.insert(rows, { title = book.title or _("Untitled"),
         value = done > 0 and T(_("%1 of %2"), done, done + book.records) or _("waits"),
         sub = book.days > 0 and _.plural(book.days, "%1 day waits", "%1 days wait")
@@ -216,7 +217,7 @@ function SyncResult:waitingRows(waiting)
         sub = _("Hardcover has another status: choose in Needs attention") })
     end
   end
-  return rows
+  return rows, partly
 end
 
 function SyncResult:reason()
@@ -231,17 +232,20 @@ end
 
 function SyncResult:interrupted()
   local waiting, width = self.store:pendingSummary(), self.width
-  local sent = self.result.sent
-  local rows = {}
+  local sent, rows = self.result.sent, {}
+  local waits, partly = self:waitingRows(waiting)
   for _i, book in ipairs(self.books) do
-    table.insert(rows, { title = book.title or _("Untitled"), value = _("sent"),
-      sub = sentDetail(book) or sentValue(book) })
+    if not partly[book.book_id] then
+      table.insert(rows, { title = book.title or _("Untitled"), value = _("sent"),
+        sub = sentDetail(book) or sentValue(book) })
+    end
   end
-  for _i, row in ipairs(self:waitingRows(waiting)) do
+  for _i, row in ipairs(waits) do
     table.insert(rows, row)
   end
-  local body = { Plate.head({ kicker = self:kicker(), headline = T(_("%1 of %2 records"), sent, sent + waiting.records),
-    sub = self:reason() }, width) }
+  -- A refused record is neither sent nor in the queue until the next run retries it.
+  local body = { Plate.head({ kicker = self:kicker(), sub = self:reason(),
+    headline = T(_("%1 of %2 records"), sent, sent + waiting.records + self.result.failed) }, width) }
   if #rows > 0 then
     table.insert(body, Plate.rule(width))
     table.insert(body, Plate.rows(rows, width, { numbered = true }))
@@ -289,7 +293,6 @@ function SyncResult.page(o)
     conflicts = conflicts + (book.plan_state == "conflict" and 1 or 0)
   end
   local case = SyncResult.case(o.result, self.books, conflicts)
-  self.case = case
   return Plate.page { title = _("Sync"), body = self[case](self), buttons = self:buttons(case),
     footer = Plate.footer(SyncResult.footerLines(o.result, o.wifi_off), self.width), close_callback = o.on_close }
 end

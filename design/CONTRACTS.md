@@ -88,12 +88,12 @@ The sync result (`ui/sync_result.lua`, `SyncResult.page { store, result, wifi_of
 
 | Look | When | Shows |
 |---|---|---|
-| interrupted | interrupted, a failed action, an error, or a book in conflict | «sent of sent + waiting records», reason, sent books, then waiting (with «sent of total» for a book cut in the middle), failed with Hardcover's answer, conflicts; a framed note that the rest waits |
+| interrupted | interrupted, a failed action, an error, or a book in conflict | «sent of sent + waiting + failed records», reason, fully sent books, then waiting (one row with «sent of total» for a book cut in the middle), failed with Hardcover's answer, conflicts; a framed note that the rest waits |
 | single | one book sent | «N days delivered» (or records), the book with a bar: tick at the page sent before the run |
 | few | up to 7 books (or none) | «N books, N records», «after N days offline», one row per book, finished first, then by the last day sent |
 | huge | more than 7 books | tally read / reading / abandoned, the last 3 finished, books in progress on one line with their share, «All books» opens the full list |
 
-- `store:runOutcome(run_id)` → per book with an action of the run in `sent` or `failed`: `{ book_id, title, authors, edition_pages, sent, failed, days, first_day, last_day, pages, pages_before, status_id, status_at, rating, last_at, error }`. `pages` = the highest `progress_pages` in the run's `sent_payload`; `pages_before` = the highest one sent by earlier runs of the link. Index `action_run` (schema step 10).
+- `store:runOutcome(run_id)` → per book with an action of the run in `sent` or `failed`: `{ book_id, title, authors, edition_pages, sent, failed, days, first_day, last_day, pages, pages_before, status_id, status_at, rating, last_at, error }`. `pages` = the highest `progress_pages` in the run's `sent_payload`; `pages_before` = the highest one sent by earlier runs of the link. A volume group is one row under its lead (the last volume), as in `pendingSummary()`. Index `action_run` (schema step 10).
 - `store:runInfo(run_id)` → `{ started_at, finished_at, previous }`: `previous` = finish of the last `ok` run before it (nil: the first sync).
 - Footer lines only when not zero: flat days left out, records already on Hardcover, Wi-Fi turned off. «Needs attention (N)» is the primary button when `attention()` is not empty.
 
