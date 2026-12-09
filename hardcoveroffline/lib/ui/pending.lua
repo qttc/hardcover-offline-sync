@@ -2,6 +2,7 @@ local UIManager = require("ui/uimanager")
 local T = require("ffi/util").template
 
 local _ = require("hardcoveroffline/lib/l10n")
+local Log = require("hardcoveroffline/lib/debug_log")
 local Plate = require("hardcoveroffline/lib/ui/plate")
 
 -- «Waiting to send»: what the next sync sends, by book, without Wi-Fi. The sync result's list before it happens.
@@ -43,7 +44,9 @@ end
 
 -- o: store, current_book_id (the open document's book, its row opens the book page), open_book, sync.
 function Pending.show(o)
+  local started = Log.now()
   local summary, width = o.store:pendingSummary(), Plate.width()
+  local data_ms = Log.since(started)
   local body, rows = { Plate.head(Pending.head(summary), width) }, {}
   for _i, book in ipairs(summary.books) do
     table.insert(rows, { title = book.title or _("Untitled"), sub = bookDetail(book),
@@ -63,6 +66,9 @@ function Pending.show(o)
         o.sync()
       end },
     } } }
+  local ms = Log.since(started)
+  Log.event("pending_page", { books = #summary.books, records = summary.records, data_ms = data_ms,
+    build_ms = ms - data_ms, ms = ms })
   UIManager:show(page, "full")
   return page
 end

@@ -98,7 +98,10 @@ describe("Run outcome and the result look", function()
     local page = resultPage(result)
     expect.eq(#page.buttons[1], 2, "Close and All books")
     local building = Env.timed(function() resultPage(result) end)
-    note(string.format("sync result page data and widgets on 46 books: %.1f ms here", building))
+    local logged = App.journal("sync_result")
+    expect.same({ logged.case, logged.books }, { "huge", "46" }, "sync_result case and books")
+    note(string.format("sync result page on 46 books: %.1f ms here, data %s ms, widgets %s ms (inert)", building,
+      logged.data_ms, logged.build_ms))
   end)
 
   it("an interrupted run: sent of all in the headline, what waits, the framed note", function()
@@ -201,6 +204,9 @@ describe("Bookplate screens build", function()
     local current = Store:bookByMd5(books[1].md5).id
     local page = Ui.load().pending.show { store = Store, current_book_id = current, open_book = noop, sync = noop }
     expect.eq(headline(page), "2 books, " .. Store:pendingCount() .. " records")
+    local logged = App.journal("pending_page")
+    expect.same({ logged.books, logged.records }, { "2", tostring(Store:pendingCount()) }, "pending_page counts")
+    expect.ok(tonumber(logged.data_ms) and tonumber(logged.build_ms) and tonumber(logged.ms), "pending_page times")
     expect.eq((page.body[1][1][1].text:gsub("\xE2\x80\x89", "")), "HARDCOVER · NEVER SYNCED", "kicker in capitals")
     local rows = page.body[3]
     expect.eq(#rows, 2)

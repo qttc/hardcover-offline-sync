@@ -8,7 +8,6 @@ local ImageWidget = require("ui/widget/imagewidget")
 local Notification = require("ui/widget/notification")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
-local time = require("ui/time")
 local T = require("ffi/util").template
 
 local _ = require("hardcoveroffline/lib/l10n")
@@ -36,6 +35,14 @@ local function newestPayload(actions, type)
   end
 end
 
+-- Runs fn and keeps its duration for the book_page event: the device journal says which step is slow.
+function BookPage:timed(name, fn)
+  local started = Log.now()
+  local result = fn()
+  self.timing[name] = Log.since(started)
+  return result
+end
+
 -- Everything the page shows, without widgets: one pass over the store and the statistics.
 function BookPage:load()
   local store = self.store
@@ -48,14 +55,22 @@ function BookPage:load()
     self.draft.rating = rating.rating -- nil when the rating was taken back
   end
   self.status, self.rating = self.draft.status, self.draft.rating
-  self.stats = KoreaderSource.readingStats(self.book.md5, self.ui)
-  self.pending = store:bookPending(self.book_id)
+  self.stats = self:timed("stats_ms", function() return KoreaderSource.readingStats(self.book.md5, self.ui) end)
+  self.pending = self:timed("pending_ms", function() return store:bookPending(self.book_id) end)
   self.volume = store:volumeGroup(self.book_id) ~= nil
 end
 
 function BookPage:init()
-  local started = time.now()
-  self:load()
+  local started = Log.now()
+  self.timing = {}
+  self:timed("data_ms", function() self:load() end)
+  self:timed("build_ms", function() self:build() end)
+  local fields = self.timing
+  fields.book_id, fields.cover, fields.ms = self.book_id, self.has_cover, Log.since(started)
+  Log.event("book_page", fields)
+end
+
+function BookPage:build()
   local width = Plate.width()
   self.title, self.padding, self.spacing = _("Current book"), Plate.margin(), 0
   self.body = { self:header(width), self:progressBar(width), self:facts(width), Plate.rule(width),
@@ -69,7 +84,6 @@ function BookPage:init()
     end },
   } }
   Page.init(self)
-  Log.event("book_page", { book_id = self.book_id, cover = self.has_cover, ms = time.to_ms(time.since(started)) })
 end
 
 -- The cover Project: Title or the cover browser cached; their module is there only with that plugin enabled.
@@ -96,8 +110,11 @@ function BookPage:header(width)
   local text_w = width - cover_w - gap
   local title = self.book.title or _("Untitled")
   local props = _t.dig(self.ui, "doc_props") or {}
-  local image
-  image, self.has_cover = cover(self.ui.document.file, title, cover_w, math.floor(cover_w * 1.5))
+  local image = self:timed("cover_ms", function()
+    local widget, has_cover = cover(self.ui.document.file, title, cover_w, math.floor(cover_w * 1.5))
+    self.has_cover = has_cover
+    return widget
+  end)
   local lines = VerticalGroup:new { align = "left" }
   if props.series and props.series ~= "" then
     table.insert(lines, Plate.kicker(props.series .. (props.series_index and " · " .. props.series_index or ""),

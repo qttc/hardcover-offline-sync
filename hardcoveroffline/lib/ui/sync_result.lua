@@ -3,6 +3,7 @@ local VerticalGroup = require("ui/widget/verticalgroup")
 local T = require("ffi/util").template
 
 local _ = require("hardcoveroffline/lib/l10n")
+local Log = require("hardcoveroffline/lib/debug_log")
 local CardDraft = require("hardcoveroffline/lib/ui/card_draft")
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
 local Page = require("hardcoveroffline/lib/ui/page")
@@ -228,7 +229,7 @@ function SyncResult:reason()
 end
 
 function SyncResult:interrupted()
-  local waiting, width = self.store:pendingSummary(), self.width
+  local waiting, width = self.waiting, self.width
   local sent, rows = self.result.sent, {}
   local waits, partly = self:waitingRows(waiting)
   for _i, book in ipairs(self.books) do
@@ -280,6 +281,7 @@ end
 
 -- o: store, result (the engine's, with run_id), wifi_off, stopped, on_close, on_attention.
 function SyncResult.page(o)
+  local started = Log.now()
   local self = setmetatable(o, { __index = SyncResult })
   local run_id = o.result.run_id
   self.outcome = run_id and o.store:runOutcome(run_id) or {}
@@ -291,8 +293,14 @@ function SyncResult.page(o)
     conflicts = conflicts + (book.plan_state == "conflict" and 1 or 0)
   end
   local case = SyncResult.case(o.result, self.books, conflicts)
-  return Plate.page { title = _("Sync"), body = self[case](self), buttons = self:buttons(case),
+  self.waiting = case == "interrupted" and o.store:pendingSummary() or nil
+  local data_ms = Log.since(started)
+  local page = Plate.page { title = _("Sync"), body = self[case](self), buttons = self:buttons(case),
     footer = Plate.footer(SyncResult.footerLines(o.result, o.wifi_off), self.width), close_callback = o.on_close }
+  local ms = Log.since(started)
+  Log.event("sync_result", { run_id = run_id, case = case, books = #self.books, data_ms = data_ms,
+    build_ms = ms - data_ms, ms = ms })
+  return page
 end
 
 return SyncResult

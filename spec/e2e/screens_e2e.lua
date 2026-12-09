@@ -157,7 +157,7 @@ describe("Book page", function()
       local ui = readerUi(book)
       local settings = settingsWith({ token = "t" })
       local BookPage = Ui.load().book_page -- loads hardcover.lua with the widget stubs
-      local page = setmetatable({ store = Store, book_id = book_id, ui = ui, settings = settings,
+      local page = setmetatable({ store = Store, book_id = book_id, ui = ui, settings = settings, timing = {},
         hardcover = require("hardcoveroffline/lib/hardcover"):new { settings = settings, ui = ui } },
         { __index = BookPage })
       local ms = Env.timed(function() page:load() end)
@@ -172,6 +172,10 @@ describe("Book page", function()
       page.title = nil
       page:init()
       expect.eq(page.title, "Current book", "the page builds")
+      local logged = App.journal("book_page")
+      for _, field in ipairs({ "book_id", "ms", "data_ms", "stats_ms", "pending_ms", "build_ms", "cover_ms" }) do
+        expect.ok(tonumber(logged[field]), "book_page logs " .. field)
+      end
       expect.eq(page.buttons[1][2].primary, true, "Sync now is the main button")
 
       page.hardcover:recordStatus(ui.document.file, HARDCOVER.STATUS.DNF, "user")
@@ -183,7 +187,7 @@ describe("Book page", function()
     local ui, settings = readerUi(book), settingsWith({ token = "t" })
     local BookPage = Ui.load().book_page
     local hardcover = require("hardcoveroffline/lib/hardcover"):new { settings = settings, ui = ui }
-    local page = setmetatable({ store = Store, book_id = book_id, ui = ui, settings = settings,
+    local page = setmetatable({ store = Store, book_id = book_id, ui = ui, settings = settings, timing = {},
       hardcover = hardcover }, { __index = BookPage })
     hardcover:recordStatus(ui.document.file, HARDCOVER.STATUS.DNF, "user")
     local link_id = Store:setLink(book_id, { hc_book_id = 101, hc_edition_id = 501, edition_pages = 400,

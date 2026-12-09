@@ -39,7 +39,9 @@ Events (who logs what):
 | `init` | main | `ms`, `version`, `lang` |
 | `close_book` | main | `book_id`, `days`, `ms`, `on` (close, suspend) |
 | `reminder` | main, when shown | `ms` (the check) |
-| `book_page` | ui/book_page | `book_id`, `cover` (true when taken from the cover cache), `ms` (open, data and widgets) |
+| `book_page` | ui/book_page | `book_id`, `cover` (true when taken from the cover cache), `ms` (open, data and widgets), `data_ms` (store, statistics and pending view), `stats_ms` (reading days, the statistics flush included), `pending_ms` (the book's pending view), `build_ms` (widgets, the cover included), `cover_ms` (cover lookup and image) |
+| `pending_page` | ui/pending | `books`, `records`, `data_ms` (the pending view), `build_ms` (widgets), `ms` |
+| `sync_result` | ui/sync_result | `run_id`, `case` (single, few, huge, interrupted), `books`, `data_ms` (run outcome, run info, attention; the pending view for an interrupted run), `build_ms` (widgets), `ms` |
 | `plan_build` | planner | `books`, `actions`, `review`, `attention`, `flat` (days settled flat by this build), `ms`, `err` |
 | `match` | matcher | `book_id`, `method`, `candidates` |
 | `decide` | planner | `book_id`, `status`, `hc_book_id`, `edition_id`, `volume_of`, `add_dates`, `daily`; edition taken from the shelf: `book_id`, `edition_id`, `pages`, `source=shelf` |

@@ -120,6 +120,29 @@ function App.query(sql)
   return rows
 end
 
+-- The last line of the debug journal for an event, its fields as a table of strings; nil when not logged.
+function App.journal(name)
+  local file = io.open(Env.dir .. "/hardcoveroffline.log")
+  local found
+  for line in file and file:lines() or function() end do
+    if line:match("^%S+ (%S+)") == name then
+      found = {}
+      for key, value in line:gmatch("([%w_]+)=(%S+)") do
+        found[key] = value
+      end
+    end
+  end
+  if file then
+    file:close()
+  end
+  return found
+end
+
+-- Rows changed through the plugin's own connection so far: a step that writes nothing leaves it as it was.
+function App.changes()
+  return Store.queryRow("SELECT total_changes() AS n").n
+end
+
 -- Actions of the store in a state, optionally of one type.
 function App.actions(state, type)
   local result = {}
