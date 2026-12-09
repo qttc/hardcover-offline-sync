@@ -47,6 +47,36 @@ function Page:init()
   local title_bar = TitleBar:new { width = width, fullscreen = true, with_bottom_line = true, title = self.title,
     subtitle = self.subtitle, subtitle_face = Font:getFace("smallinfofont"), align = self.title_align,
     close_callback = function() self:onClose() end, show_parent = self }
+  local body = self:bodyGroup()
+  self.button_table = self:buttonTable(width)
+  -- The buttons stay pinned to the bottom: a body taller than the space left scrolls instead of pushing them off.
+  -- The footer sits on the bottom of the body, or at the end of the scrolled body when there is no room for it.
+  local room = height - title_bar:getSize().h - self.button_table:getSize().h
+  local footer = self.footer and FrameContainer:new { bordersize = 0, padding = self.padding, padding_top = 0,
+    self.footer }
+  local column = VerticalGroup:new { title_bar }
+  if footer and body:getSize().h + 2 * self.padding + footer:getSize().h > room then
+    table.insert(body, self.footer)
+    body:resetLayout()
+    footer = nil
+  end
+  local padded = FrameContainer:new { bordersize = 0, padding = self.padding, body }
+  if padded:getSize().h > room then
+    self.cropping_widget = ScrollableContainer:new { dimen = Geom:new { w = width, h = room }, show_parent = self,
+      padded }
+    table.insert(column, self.cropping_widget)
+  else
+    table.insert(column, padded)
+    table.insert(column, VerticalSpan:new { width = room - padded:getSize().h - (footer and footer:getSize().h or 0) })
+    if footer then
+      table.insert(column, footer)
+    end
+  end
+  table.insert(column, self.button_table)
+  self[1] = FrameContainer:new { bordersize = 0, padding = 0, background = Blitbuffer.COLOR_WHITE, column }
+end
+
+function Page:bodyGroup()
   local body = VerticalGroup:new { align = "left" }
   for _i, widget in ipairs(self.body) do
     table.insert(body, widget)
@@ -54,21 +84,22 @@ function Page:init()
       table.insert(body, VerticalSpan:new { width = self.spacing })
     end
   end
-  local padded = FrameContainer:new { bordersize = 0, padding = self.padding, body }
-  self.button_table = ButtonTable:new { width = width, buttons = self.buttons, zero_sep = true, show_parent = self }
-  -- The buttons stay pinned to the bottom: a body taller than the space left scrolls instead of pushing them off.
-  local room = height - title_bar:getSize().h - self.button_table:getSize().h
-  local column = VerticalGroup:new { title_bar }
-  if padded:getSize().h > room then
-    self.cropping_widget = ScrollableContainer:new { dimen = Geom:new { w = width, h = room }, show_parent = self,
-      padded }
-    table.insert(column, self.cropping_widget)
-  else
-    table.insert(column, padded)
-    table.insert(column, VerticalSpan:new { width = room - padded:getSize().h })
+  return body
+end
+
+-- ButtonTable has no filled button: the primary one gets an inverted frame, white text on black.
+function Page:buttonTable(width)
+  for _i, row in ipairs(self.buttons) do
+    for _j, button in ipairs(row) do
+      button.id = button.id or (button.primary and button.enabled ~= false and "primary" or nil)
+    end
   end
-  table.insert(column, self.button_table)
-  self[1] = FrameContainer:new { bordersize = 0, padding = 0, background = Blitbuffer.COLOR_WHITE, column }
+  local button_table = ButtonTable:new { width = width, buttons = self.buttons, zero_sep = true, show_parent = self }
+  local primary = button_table:getButtonById("primary")
+  if primary then
+    primary.frame.invert = true
+  end
+  return button_table
 end
 
 function Page:onClose()

@@ -1,13 +1,16 @@
--- The real main.lua, wizard.lua, sync_progress.lua, the menu, the book page and the pending screen over inert
--- widgets: every KOReader UI module is a stub whose
--- methods do nothing and whose new() returns the options table, so a test reads what a screen was given.
+-- The real main.lua, wizard.lua, sync_progress.lua, the menu, the book page, the pending screen and the bookplate
+-- parts (plate.lua, sync_result.lua) over inert widgets: every KOReader UI module is a stub whose methods do nothing
+-- and whose new() returns the options table, so a test reads what a screen was given.
 -- UIManager:show records the widgets in Ui.shown. Cards and pages are stubbed too: the wizard's choice of books and
 -- the hand-over to sending are under test, not the drawing.
 local UIManager = require("ui/uimanager")
 
 local Ui = { shown = {} }
 
-local inert = { __index = function() return function() end end }
+-- getSize answers an empty size: the screens lay their widgets out by it.
+local inert = { __index = function(_, key)
+  return key == "getSize" and function() return { w = 0, h = 0 } end or function() end
+end }
 
 local function stubModule()
   local module = setmetatable({}, inert)
@@ -26,7 +29,10 @@ end
 local loaded
 function Ui.load()
   if not loaded then
-    package.loaded["hardcoveroffline/lib/ui/page"] = stubModule()
+    local page = stubModule()
+    page.fullWidth = function() return 1072 end
+    package.loaded["hardcoveroffline/lib/ui/page"] = page
+    package.loaded["ffi/utf8proc"] = { uppercase_dumb = string.upper }
     package.loaded["hardcoveroffline/lib/ui/book_card"] = stubModule()
     local searchers = package.loaders or package.searchers
     table.insert(searchers, stubSearcher)
