@@ -154,7 +154,7 @@ describe("A re-derived day with the same values", function()
     local reordered = string.format('{"total_pages":%d,"seconds":%d,"pct":%s,"page":%d}', day.payload.total_pages,
       day.payload.seconds, Store.encode(day.payload.pct), day.payload.page)
     Store.run("UPDATE action SET payload = ? WHERE id = ?", reordered, day.id)
-    Store.run("UPDATE meta SET value = value - 1 WHERE key = 'schema_version'")
+    Store:meta("schema_version", 8) -- before step 9, the re-encode
     Env.restart()
 
     KoreaderSource:deriveDays(book.md5)

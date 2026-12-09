@@ -150,7 +150,7 @@ end
 
 function Engine:finish()
   local result = self.result
-  result.interrupted = self.interrupted
+  result.interrupted, result.run_id = self.interrupted, self.run_id
   self.store:finishRun(self.run_id, result.interrupted and "interrupted" or (result.failed > 0 and "failed" or "ok"),
     result.sent, result.failed)
   Log.event("sync_done", { run_id = self.run_id, sent = result.sent, skipped = result.skipped,

@@ -98,4 +98,8 @@ return {
         store.encode(row.payload), store.encode(row.sent_payload), row.next_payload and store.encode(json.decode(row.next_payload)), row.id)
     end
   end,
+  -- The sync result reads what one run sent.
+  [[
+    CREATE INDEX IF NOT EXISTS action_run ON action(run_id);
+  ]],
 }

@@ -168,6 +168,41 @@ function Plan:finishRun(run_id, result, sent, failed)
     os.time(), result, sent, failed, run_id)
 end
 
+-- Per book, what the run sent and what failed in it: days and their range, the page reached and the page sent
+-- before the run, the status and rating that went out. Days only carry progress_pages in sent_payload.
+function Plan:runOutcome(run_id)
+  return self.queryRows([[
+    SELECT book.id AS book_id, book.title, book.authors, link.edition_pages,
+      sum(action.state = 'sent') AS sent, sum(action.state = 'failed') AS failed,
+      sum(action.state = 'sent' AND action.type = 'day') AS days,
+      substr(min(CASE WHEN action.state = 'sent' AND action.type = 'day' THEN action.key END), 7) AS first_day,
+      substr(max(CASE WHEN action.state = 'sent' AND action.type = 'day' THEN action.key END), 7) AS last_day,
+      max(CASE WHEN action.state = 'sent' THEN json_extract(action.sent_payload, '$.progress_pages') END) AS pages,
+      (SELECT max(json_extract(before.sent_payload, '$.progress_pages')) FROM action before
+        WHERE before.link_id = link.id AND before.type = 'day' AND before.state = 'sent'
+          AND before.run_id < ?) AS pages_before,
+      max(CASE WHEN action.state = 'sent' AND action.type = 'status'
+        THEN json_extract(action.payload, '$.status_id') END) AS status_id,
+      max(CASE WHEN action.state = 'sent' AND action.type = 'status' THEN action.occurred_at END) AS status_at,
+      max(CASE WHEN action.state = 'sent' AND action.type = 'rating'
+        THEN json_extract(action.payload, '$.rating') END) AS rating,
+      max(CASE WHEN action.state = 'sent' THEN action.occurred_at END) AS last_at,
+      max(CASE WHEN action.state = 'failed' THEN action.last_error END) AS error
+    FROM action JOIN book ON book.id = action.book_id JOIN link ON link.id = action.link_id
+    WHERE action.run_id = ? AND action.state IN ('sent', 'failed')
+    GROUP BY action.book_id
+  ]], run_id, run_id)
+end
+
+-- The run's times and the last successful run before it: «after 11 days offline», «first sync».
+function Plan:runInfo(run_id)
+  return self.queryRow([[
+    SELECT started_at, finished_at,
+      (SELECT max(finished_at) FROM sync_run before WHERE before.result = 'ok' AND before.id < sync_run.id) AS previous
+    FROM sync_run WHERE id = ?
+  ]], run_id)
+end
+
 function Plan:planItem(book_id)
   return self.queryRow("SELECT * FROM plan_item WHERE book_id = ?", book_id)
 end
