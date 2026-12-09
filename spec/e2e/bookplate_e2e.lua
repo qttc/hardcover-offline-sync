@@ -89,11 +89,20 @@ describe("Run outcome and the result look", function()
     local result = syncBooks(books, { record_args = false })
     local outcome
     local cold = Env.timed(function() outcome = Store:runOutcome(result.run_id) end)
-    local warm = Env.timed(function() Store:runOutcome(result.run_id) end)
-    note(string.format("runOutcome on 46 books, %d records sent: first %.1f ms, then %.1f ms here",
-      result.sent, cold, warm))
+    local warm, summary = {}, {}
+    for i = 1, 9 do
+      warm[i] = Env.timed(function() Store:runOutcome(result.run_id) end)
+      summary[i] = Env.timed(function() Store:pendingSummary() end)
+    end
+    table.sort(warm)
+    table.sort(summary)
+    note(string.format("runOutcome on 46 books, %d records sent: first %.1f ms, then median %.1f ms here "
+      .. "(pendingSummary %.1f ms)", result.sent, cold, warm[5], summary[5]))
     expect.eq(#outcome, 46)
     expect.le(cold, 30, "runOutcome ms")
+    -- Measured against a query of the same store, so a busy machine does not fail it: 4x before the page sent
+    -- before went through the link's actions, about 1x after.
+    expect.le(warm[5], 2 * summary[5], "runOutcome against pendingSummary")
     expect.eq(caseOf(result), "huge")
     local page = resultPage(result)
     expect.eq(#page.buttons[1], 2, "Close and All books")

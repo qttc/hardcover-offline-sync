@@ -192,6 +192,8 @@ end
 
 -- Per book, what the run sent and what failed in it: days and their range, the page reached and the page sent
 -- before the run, the status and rating that went out. Days only carry progress_pages in sent_payload.
+-- +before.state keeps SQLite off action_state, which would read every sent action of every book per group: the
+-- page sent before goes through the link's own actions instead.
 function Plan:runOutcome(run_id)
   return foldVolumes(self, self.queryRows([[
     SELECT book.id AS book_id, book.title, book.authors, link.edition_pages, link.volume_group,
@@ -201,7 +203,7 @@ function Plan:runOutcome(run_id)
       substr(max(CASE WHEN action.state = 'sent' AND action.type = 'day' THEN action.key END), 7) AS last_day,
       max(CASE WHEN action.state = 'sent' THEN json_extract(action.sent_payload, '$.progress_pages') END) AS pages,
       (SELECT max(json_extract(before.sent_payload, '$.progress_pages')) FROM action before
-        WHERE before.link_id = link.id AND before.type = 'day' AND before.state = 'sent'
+        WHERE before.link_id = link.id AND before.type = 'day' AND +before.state = 'sent'
           AND before.run_id < ?) AS pages_before,
       max(CASE WHEN action.state = 'sent' AND action.type = 'status'
         THEN json_extract(action.payload, '$.status_id') END) AS status_id,
