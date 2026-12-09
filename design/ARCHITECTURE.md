@@ -269,6 +269,7 @@ Hardcover
 | `sync/engine.lua` | Отправка, лимитер, запуск и остановка | `run(on_progress)`, `stop` |
 | `sync/relink.lua` | Раздел 6 | `relink(book_id, new_link)` |
 | `ui/wizard.lua`, `ui/book_card.lua`, `ui/attention.lua`, `ui/sync_progress.lua` | Экраны | `show` |
+| `ui/plate.lua`, `ui/sync_result.lua` | Вид «экслибрис» для экранов чтения и итог синхронизации в четырёх видах (CONTRACTS, Bookplate screens) | `Plate.*`, `SyncResult.page` |
 
 **Удаляется:** `pending_progress.lua` (правила «только вперёд» и `nil`/`{}` переезжают в `planner`), `throttle.lua`, `debounce.lua`, `scheduler.lua`, `cache.lua`, из `auto_wifi.lua` остаётся `wifiPrompt`; обработчики `onPageUpdate`/`onPosUpdate`, `startReadCache`, настройки `track_*`, `always_sync`, `enable_wifi`.
 

@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Changed
+
+- The sync result, the current book, waiting to send and the wizard's start and summary take a bookplate look: spaced capitals over a serif headline with figures, a diamond rule, numbered rows, a quiet italic footer. Menus, choosers, the book card and the sending screen stay as they were.
+- The sync result adapts to what went out: one book gets the stage with a bar and a tick where the last sync left off; up to 7 books get a numbered list, finished first; more get counts by status, the last 3 finished and the books in progress, with All books for the full list; an interrupted run or one with errors or a conflict says how much of how much went out, what waits and why, and that nothing is sent twice.
+- The main action of a screen (Sync now, Start, Send, Needs attention) is a black button.
+- Current book: a bar with a tick at the last sent page, days, time read and the start date as figures; what waits moved to the footer.
+
 ## [0.2.1] - 2026-12-09
 
 ### Fixed
