@@ -33,8 +33,8 @@ ljsqlite3 needs the LuaJIT FFI, and busted on this machine is installed for Lua 
 | `rules_e2e.lua` | 4-7: unconfirmed match, shelf ahead and conflicts, re-derived days, edition change |
 | `legacy_e2e.lua` | 10-13: user of the old plugin |
 | `flat_days_e2e.lua` | Days without a new page (1746 KOReader pages, 497 in the edition): settled offline, out of every count and every screen but the history, back in the queue once grown; daily = 0; no edition pages |
-| `screens_e2e.lua` | The menu order, the wizard summary count, the book page data and the reminder on book close over the pending view; times of the book page data and of the reminder check |
-| `bookplate_e2e.lua` | The run outcome query (one book, a few, 46 books with its time, an interrupted run), the look the sync result picks, footer lines only when not zero, waiting to send and the wizard start and summary built over the inert widgets |
-| `perf_e2e.lua` | 9: deriveDays on 20 000 rows, scanBooks of 200 books, heap growth over 46 books |
+| `screens_e2e.lua` | The menu order, the wizard summary count, the book page data and the reminder on book close over the pending view; the book page figures from the journal against a full read of statistics; the cover kept and freed once; the open book's id without a write; times of the book page data and of the reminder check |
+| `bookplate_e2e.lua` | The run outcome query (one book, a few, 46 books with its time against pendingSummary, an interrupted run), the look the sync result picks, footer lines only when not zero, waiting to send and the wizard start and summary built over the inert widgets |
+| `perf_e2e.lua` | 9: deriveDays on 20 000 rows, the book page days on them against every row, a sleep with nothing new (no flush, no writes), scanBooks of 200 books, heap growth over 46 books |
 
 Measurements print at the end of the run. Times are wall clock on this Mac; the device is about 10x slower. Sidecar reads are in memory here, so `scanBooks` excludes their disk cost.

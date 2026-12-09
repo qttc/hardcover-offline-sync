@@ -13,8 +13,14 @@ All notable changes to this project are documented here. The format is based on 
 - Days without a new page are mentioned only in the book's history («goes with a new page»): the sync result, waiting to send and the current book no longer talk about them.
 - New texts across the menu, history, current book, waiting to send, sync result, wizard, reminder and sending screen. The menu shows «N to send» and the bare count for Waiting to send; a read in the history says «Started reading» or «Finished» with its date; waiting to send lists per book what waits (reading days, rating, status, quotes) and the day range; a conflict in the sync result names the status on Hardcover.
 
+- Faster current book: past reading days come from the plugin's journal, statistics are read only from the last recorded day; the cover is decoded and scaled once and kept until the book closes; the open book is no longer written to the database on every open of the current book or waiting to send.
+- Faster sync result on a long journal: the run outcome query takes the book's own records (46 books: 11 ms to 4 ms on a Mac).
+- Sleep and close write nothing when nothing was read since the last record, and skip the statistics flush when the session is already saved.
+- The debug journal times the current book by step (data, statistics, pending, widgets, cover) and logs waiting to send and the sync result with data and widget times.
+
 ### Fixed
 
+- Current book: the cover never showed, the cover cache answer was dropped.
 - Wizard summary: books the matcher accepted by ISBN were counted twice in the headline and in the Send button.
 - Wizard summary: a book already the same on Hardcover says so instead of «undecided».
 
