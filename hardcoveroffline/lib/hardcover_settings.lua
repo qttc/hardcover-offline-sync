@@ -70,9 +70,15 @@ local function bookFromDocSettings(file, doc_settings)
   }
 end
 
--- Store id of the book, created if missing. nil when the file has no md5 yet.
+-- Store id of the book, created if missing. nil when the file has no md5 yet. The book page and waiting to send ask
+-- on every open: an unchanged book is not written again, an upsert is a commit on the reader's flash.
 function HardcoverSettings:ensureBook(file)
   local book = bookFromDocSettings(file, self:docSettings(file))
+  local stored = book and self:store():bookByMd5(book.md5)
+  if stored and stored.title == book.title and stored.authors == book.authors and stored.file_path == file
+    and (not book.isbn or stored.isbn == book.isbn) then
+    return stored.id
+  end
   return book and self:store():upsertBook(book)
 end
 

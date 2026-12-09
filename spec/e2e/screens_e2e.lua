@@ -200,6 +200,29 @@ describe("Book page", function()
   end)
 end)
 
+describe("Opening the book page or waiting to send", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  it("writes nothing for a book the store already has as it is", function()
+    local book, book_id = decidedBook()
+    local props = { title = book.title, authors = book.authors, identifiers = "isbn:" .. book.isbn }
+    local ui = { document = { file = App.bookPath(book) }, doc_settings = { readSetting = function(_, key)
+      return ({ partial_md5_checksum = book.md5, doc_props = props })[key]
+    end } }
+    local settings = require("hardcoveroffline/lib/hardcover_settings"):new(Env.dir .. "/settings.lua", ui)
+    expect.eq(settings:ensureBook(ui.document.file), book_id, "first open")
+    local changes = App.changes()
+    local cost = Env.timed(function() expect.eq(settings:ensureBook(ui.document.file), book_id) end)
+    expect.eq(App.changes() - changes, 0, "no write on the next open")
+    props.title = "Renamed"
+    settings:ensureBook(ui.document.file)
+    expect.eq(Store:book(book_id).title, "Renamed", "a changed title is written")
+    note(string.format("the open book's id on the book page and waiting to send: %.2f ms here, no commit", cost))
+  end)
+end)
+
 -- A fake cover cache: counts lookups, hands out buffers that count their own frees.
 local function coverCache(has_cover)
   local cache = { lookups = 0, buffers = {} }
