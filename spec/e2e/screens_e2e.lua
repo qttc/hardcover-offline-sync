@@ -200,6 +200,65 @@ describe("Book page", function()
   end)
 end)
 
+-- The book page reads past days from the journal and only the rest from statistics: the figures must not move.
+describe("Book page figures", function()
+  local KoreaderSource = require("hardcoveroffline/lib/sources/koreader")
+  local StatisticsDb = require("hardcoveroffline/lib/sources/statistics_db")
+
+  before_each(function()
+    Env.reset()
+  end)
+
+  -- What the page showed before: every page row of the book folded into days.
+  local function fullRead(md5)
+    local days = KoreaderSource.aggregateDays(StatisticsDb:pageRows(md5))
+    local seconds = 0
+    for _, day in ipairs(days) do
+      seconds = seconds + day.seconds
+    end
+    return { days = #days, seconds = seconds, pct = days[#days].pct, first = days[1].date, last = days[#days].date,
+      first_last_at = days[1].last_at, last_at = days[#days].last_at }
+  end
+
+  local function figures(md5)
+    local stats = KoreaderSource.readingStats(md5)
+    return { days = stats.days, seconds = stats.seconds, pct = stats.pct, first = stats.first.date,
+      last = stats.last.date, first_last_at = stats.first.last_at, last_at = stats.last.last_at }
+  end
+
+  local function expectSame(books, when)
+    for _, book in ipairs(books) do
+      expect.same(figures(book.md5), fullRead(book.md5), when .. ", " .. book.title)
+    end
+  end
+
+  it("equal a full read of statistics: unlinked, linked, read further today, an fb2 book, a volume group",
+    function()
+      local fb2 = Fixtures.book(3, { span = 40, fb2_change_at = 12, back_and_forth = true })
+      local vol1 = Fixtures.book(4, { span = 6, end_days_ago = 6, pages = 1710, gap = 1000 })
+      local vol2 = Fixtures.book(5, { span = 6, end_days_ago = 1, pages = 1622, gap = 1000 })
+      local books = { Fixtures.book(1), Fixtures.book(2, { gap = 2, final_pct = 0.6 }), fb2, vol1, vol2 }
+      App.device(books)
+      KoreaderSource:scanBooks()
+      expectSame(books, "unlinked")
+      App.wizard(Fake:new(Fixtures.catalog(books)), Fixtures.confirmAll)
+      local id4, id5 = Store:bookByMd5(vol1.md5).id, Store:bookByMd5(vol2.md5).id
+      Store:joinVolumeGroup(id5, id4)
+      expect.ok(Store:volumeGroup(id5), "a volume group")
+      expect.ok(Store:activeLink(id5).derived_day, "days recorded")
+      expectSame(books, "linked")
+      local now = os.time()
+      for _, book in ipairs(books) do
+        local last = book.rows[#book.rows]
+        Gen.append(Env.dir, book.md5, { { page = last.page + 3, start_time = now - 600, duration = 70,
+          total_pages = last.total_pages + 15 } })
+      end
+      expectSame(books, "read further today")
+      KoreaderSource:deriveDays(fb2.md5)
+      expectSame(books, "after one more close")
+    end)
+end)
+
 describe("Reminder on book close", function()
   before_each(function()
     Env.reset()

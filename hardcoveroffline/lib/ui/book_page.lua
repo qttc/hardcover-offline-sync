@@ -55,7 +55,10 @@ function BookPage:load()
     self.draft.rating = rating.rating -- nil when the rating was taken back
   end
   self.status, self.rating = self.draft.status, self.draft.rating
-  self.stats = self:timed("stats_ms", function() return KoreaderSource.readingStats(self.book.md5, self.ui) end)
+  self.stats = self:timed("stats_ms", function()
+    KoreaderSource.flushStatistics(self.ui)
+    return KoreaderSource.readingStats(self.book.md5)
+  end)
   self.pending = self:timed("pending_ms", function() return store:bookPending(self.book_id) end)
   self.volume = store:volumeGroup(self.book_id) ~= nil
 end
@@ -168,7 +171,7 @@ function BookPage:facts(width)
   local stats = self.stats
   return Plate.tally({ { stats and stats.days or "–", _.plural(stats and stats.days or 0, "day", "days") },
     { stats and duration(stats.seconds) or "–", _("read") },
-    { stats and _.date(stats.first.first_at) or "–", _("started") } }, width, 25)
+    { stats and _.date(stats.first.date) or "–", _("started") } }, width, 25)
 end
 
 function BookPage:choices(width)

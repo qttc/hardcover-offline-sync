@@ -6,6 +6,7 @@ local Fixtures = require("spec/e2e/support/fixtures")
 local Gen = require("spec/e2e/support/stats_gen")
 
 local KoreaderSource = require("hardcoveroffline/lib/sources/koreader")
+local StatisticsDb = require("hardcoveroffline/lib/sources/statistics_db")
 local Store = require("hardcoveroffline/lib/store")
 
 local timed = Env.timed
@@ -20,6 +21,25 @@ local function deriveInTransaction(md5)
   Store:transaction(function()
     KoreaderSource:deriveDays(md5)
   end)
+end
+
+local function medianOf(runs, fn)
+  local times = {}
+  for i = 1, runs do
+    times[i] = timed(fn)
+  end
+  return median(times)
+end
+
+-- The 20 000-row book, linked, its days recorded once as a close records them.
+local function denseLinkedBook()
+  local book = Fixtures.book(1, { span = 101, gap = 100000, rows_per_day = 200 })
+  App.device({ book })
+  KoreaderSource:scanBooks()
+  Store:setLink(Store:bookByMd5(book.md5).id, { hc_book_id = 101, hc_edition_id = 501, edition_pages = 400,
+    method = "isbn", confirmed = true })
+  deriveInTransaction(book.md5)
+  return book
 end
 
 describe("9. Performance canon", function()
@@ -50,6 +70,16 @@ describe("9. Performance canon", function()
       "one day action per reading day")
     expect.le(first, 200, "first deriveDays ms")
     expect.le(steady, 200, "steady deriveDays ms")
+  end)
+
+  it("book page days on 20 000 page rows: the journal and the last day, 3x cheaper than every row", function()
+    local book = denseLinkedBook()
+    local before = medianOf(9, function() KoreaderSource.aggregateDays(StatisticsDb:pageRows(book.md5)) end)
+    local after = medianOf(9, function() KoreaderSource.readingStats(book.md5) end)
+    note(string.format("book page days, %d rows / %d days: every row %.1f ms, journal + last day %.1f ms here; "
+      .. "device estimate x10: %.0f -> %.0f ms", #book.rows, #book.expected.days, before, after, before * 10,
+      after * 10))
+    expect.le(after * 3, before, "journal read ms x3")
   end)
 
   it("store open + scanBooks of 200 books", function()

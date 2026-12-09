@@ -98,31 +98,15 @@ function KoreaderSource.aggregateDays(rows, previous)
   return days
 end
 
--- What statistics hold for a book: share read, reading days, the first and last of them, seconds read; false
--- without any reading. ui, for the open book, flushes its current session first, as in deriveDays.
-function KoreaderSource.readingStats(md5, ui)
-  if ui and ui.statistics then
-    ui.statistics:insertDB()
-  end
-  local days = md5 and KoreaderSource.aggregateDays(StatisticsDb:pageRows(md5)) or {}
-  if #days == 0 then
-    return false
-  end
-  local seconds = 0
-  for _, day in ipairs(days) do
-    seconds = seconds + day.seconds
-  end
-  return { pct = days[#days].pct, days = #days, first = days[1], last = days[#days], seconds = seconds }
-end
-
 local function midnight(date)
   local year, month, day = date:match("^(%d+)-(%d+)-(%d+)$")
   return os.time({ year = tonumber(year), month = tonumber(month), day = tonumber(day), hour = 0 })
 end
 
+-- Days recorded before the derived day: statistics may have grown the derived day itself.
 local function recordedDays(link)
   local days = {}
-  for _, action in ipairs(link.derived_day and Store:recordedDays(link.id, link.derived_day) or {}) do
+  for _, action in ipairs(link and link.derived_day and Store:recordedDays(link.id, link.derived_day) or {}) do
     local payload = action.payload
     table.insert(days, { date = action.key:sub(#"day:1:" + 1), pct = payload.pct, page = payload.page,
       total_pages = payload.total_pages, seconds = payload.seconds, last_at = action.occurred_at })
@@ -147,28 +131,57 @@ local function recordDays(book_id, link_id, days)
   end)
 end
 
--- Every reading day of the book. A linked book reads statistics only from its last recorded day on: earlier
--- days are already day actions, and the last one may have grown since.
--- Pass ui only for the open book: its current session stays in memory until insertDB flushes it.
--- Second result: the days settled flat, nil when nothing was recorded.
-function KoreaderSource:deriveDays(md5, ui)
+-- The open book's current session stays in memory until insertDB flushes it.
+function KoreaderSource.flushStatistics(ui)
   if ui and ui.statistics then
     ui.statistics:insertDB()
   end
+end
+
+-- Days of the book from the journal and statistics, nothing written: a linked book reads statistics only from its
+-- last recorded day on, earlier days are already day actions. Also the book and its link.
+local function readDays(md5)
   local book = Store:bookByMd5(md5)
   local link = book and Store:activeLink(book.id)
-  local days = link and recordedDays(link) or {}
+  local days = recordedDays(link)
   local since = link and link.derived_day and midnight(link.derived_day)
-  local new_days = self.aggregateDays(StatisticsDb:pageRows(md5, since), days[#days])
+  local new_days = KoreaderSource.aggregateDays(StatisticsDb:pageRows(md5, since), days[#days])
+  return days, new_days, book, link
+end
+
+local function append(days, more)
+  for _, day in ipairs(more) do
+    table.insert(days, day)
+  end
+  return days
+end
+
+-- What the book's days hold: share read, reading days, the first and last of them, seconds read; false without
+-- any reading. Days before the last recorded one have no first_at: the first day is told by its date.
+function KoreaderSource.readingStats(md5)
+  local days = md5 and append(readDays(md5)) or {}
+  if #days == 0 then
+    return false
+  end
+  local seconds = 0
+  for _, day in ipairs(days) do
+    seconds = seconds + day.seconds
+  end
+  return { pct = days[#days].pct, days = #days, first = days[1], last = days[#days], seconds = seconds }
+end
+
+-- Every reading day of the book, recorded as day actions for a linked book.
+-- Pass ui only for the open book, its session is flushed first.
+-- Second result: the days settled flat, nil when nothing was recorded.
+function KoreaderSource:deriveDays(md5, ui)
+  self.flushStatistics(ui)
+  local days, new_days, book, link = readDays(md5)
   local flat
   if link and #new_days > 0 then
     recordDays(book.id, link.id, new_days)
     flat = FlatDays.settle(Store, book.id)
   end
-  for _, day in ipairs(new_days) do
-    table.insert(days, day)
-  end
-  return days, flat
+  return append(days, new_days), flat
 end
 
 return KoreaderSource
