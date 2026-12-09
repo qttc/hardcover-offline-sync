@@ -4,6 +4,7 @@ local Env = require("spec/e2e/support/env")
 local App = require("spec/e2e/support/app")
 local Fake = require("spec/e2e/support/fake_hardcover")
 local Fixtures = require("spec/e2e/support/fixtures")
+local Gen = require("spec/e2e/support/stats_gen")
 local Ui = require("spec/e2e/support/ui")
 
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
@@ -177,5 +178,62 @@ describe("Reminder on book close", function()
       .. "(pendingSummary %.1f ms, bookPending of one book %.1f ms)", Store:pendingCount(), cold, check, summary, book))
     expect.le(check, 20, "reminder check ms")
     expect.le(summary, 30, "pendingSummary ms: 300 ms on the device, the screen budget")
+  end)
+end)
+
+-- Device find 08.12: the reader sleeps with the book open and the book is rarely closed. Days read since the last
+-- close reached the journal only at the next sync, and the reminder, tied to the close, never came.
+describe("Sleep with the book open", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  it("records the days on sleep and reminds on wake", function()
+    local book = decidedBook()
+    local function dayCount()
+      return Store.queryRow("SELECT count(*) AS n FROM action WHERE type = 'day'").n
+    end
+    local before = dayCount()
+    Gen.append(Env.dir, book.md5, { { page = 99, start_time = Gen.midnight(0) + 3600, duration = 600,
+      total_pages = 100 } })
+    local app = Ui.app(App.services())
+    app.settings, app.ui = settingsWith({ oauth = { access = "a", refresh = "r" } }), readerUi(book)
+    app.engine = false -- no sync ran in this session
+
+    app:onSuspend()
+
+    expect.eq(dayCount(), before + 1, "today's reading is in the journal without closing the book")
+    local shown
+    UIManager.nextTick = function(_, fn) shown = fn end
+    app:onResume()
+    UIManager.nextTick = function() end
+    expect.ok(shown, "the reminder about the finished book comes on wake")
+  end)
+end)
+
+describe("Wi-Fi turned on for a sync", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  it("is turned off when the sync is over and the result says so; Wi-Fi the user turned on stays", function()
+    local AutoWifi = require("hardcoveroffline/lib/auto_wifi")
+    local SyncProgress = require("hardcoveroffline/lib/ui/sync_progress")
+    _G.G_reader_settings = { isTrue = function() return false end }
+    Env.connected = false
+    AutoWifi.whenConnected(function() end)
+    expect.eq(Env.connected, true, "connected for the sync")
+    SyncProgress.onDone({ store = Store, switchTo = function(_, page) Ui.page = page end },
+      { sent = 1, skipped = 0, failed = 0, flat = 0, errors = {} })
+    expect.eq(Env.connected, false, "turned off after it")
+    expect.eq(AutoWifi.release(), false, "only once")
+
+    AutoWifi.whenConnected(function() end)
+    Env.connected = true
+    AutoWifi.turned_on = false
+    AutoWifi.whenConnected(function() end)
+    expect.eq(AutoWifi.release(), false, "Wi-Fi that was on stays on")
+    expect.eq(Env.connected, true)
+    _G.G_reader_settings = nil
   end)
 end)

@@ -4,12 +4,17 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-09
+
 ### Added
+
+- Plugin version at the bottom of Settings.
+- Wi-Fi the plugin turned on for a sync is turned off when the sync is over, cancelled or the wizard is closed; the sync result says so.
 
 - Current book page instead of the "This book" submenu: cover from KOReader's cache, status, rating, linked Hardcover book, progress in edition pages, reading days and time read, what waits to be sent, last sent; History and Sync now buttons.
 - Waiting to send screen: what the next sync sends, by book, with the last sync date.
 - Days without a new page: a day that grew less than one page of the Hardcover edition is recognised offline, not counted as waiting, labelled in the history and reported in the sync result.
-- Reminder on closing a book when records have waited longer than a set number of days (default 30, in Settings) or a finished book is unsent, at most once a day.
+- Reminder on closing a book or waking the reader when records have waited longer than a set number of days (default 30, in Settings) or a finished book is unsent, at most once a day.
 - Warning from day 150 that the Hardcover sign-in expires, in the reminder and on the account line in Settings.
 - Message when a network action is tapped in airplane mode.
 - `tools/pb_import`: one-time import of the stock PocketBook library from a computer.
@@ -24,6 +29,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Fixed
 
+- Days read with the book left open reached the journal only at the next sync, so Waiting to send looked empty and the reminder never came: days are now also recorded when the reader goes to sleep.
 - A finished book's last reading day came back as waiting after every close: JSON payloads are now written with sorted keys and old ones are re-encoded once.
 - The plugin asked to turn on Wi-Fi that was already on (PocketBook drops the connection in sleep).
 - Settings and Waiting to send could show different last sync dates.

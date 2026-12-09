@@ -3,6 +3,7 @@ local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
 local T = require("ffi/util").template
 
+local AutoWifi = require("hardcoveroffline/lib/auto_wifi")
 local _ = require("hardcoveroffline/lib/l10n")
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
 local Log = require("hardcoveroffline/lib/debug_log")
@@ -113,7 +114,11 @@ function Wizard:switchTo(widget)
   end
 end
 
-function Wizard:close()
+-- handing_over: the send goes on in the sync screen, which releases Wi-Fi when it is done.
+function Wizard:close(handing_over)
+  if not handing_over then
+    AutoWifi.release()
+  end
   local current = self.current
   self.current = nil
   if current then
@@ -222,7 +227,7 @@ end
 function Wizard:send()
   Log.event("wizard", { step = "send" })
   self.store:meta(CURSOR, "")
-  self:close()
+  self:close(true)
   -- The opening plan fed the cards; the send rebuilds it so the engine works from the decisions just made.
   SyncProgress:new { store = self.store, planner = self.planner, engine = self.engine,
     matcher = self.matcher }:confirmAndRun()

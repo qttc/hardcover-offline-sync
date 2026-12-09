@@ -11,6 +11,7 @@ local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local T = require("ffi/util").template
 
+local AutoWifi = require("hardcoveroffline/lib/auto_wifi")
 local _ = require("hardcoveroffline/lib/l10n")
 local Page = require("hardcoveroffline/lib/ui/page")
 
@@ -25,6 +26,7 @@ end
 
 -- A failed shelf read stops the sync: sending without the reconcile could overwrite newer state on Hardcover.
 function SyncProgress.showError(err)
+  AutoWifi.release()
   local detail = type(err) == "table" and (err.errors and err.errors[1] and err.errors[1].message or err.message)
   UIManager:show(InfoMessage:new { icon = "notice-warning",
     text = T(_("Could not read your shelf on Hardcover, nothing was sent: %1"), detail or _("No connection")) })
@@ -50,6 +52,7 @@ end
 function SyncProgress:confirm(agreed)
   local records = self.store:pendingCount()
   if records == 0 then
+    AutoWifi.release()
     UIManager:show(InfoMessage:new { text = _("Nothing to send: everything is already on Hardcover.") })
     return
   elseif agreed then
@@ -60,6 +63,7 @@ function SyncProgress:confirm(agreed)
       _.plural(#self.store:pendingBooks(), "for %1 book", "for %1 books")),
     ok_text = _("Send"), cancel_text = _("Later"),
     ok_callback = function() self:run() end,
+    cancel_callback = AutoWifi.release,
   })
 end
 
@@ -112,7 +116,7 @@ function SyncProgress:stop()
   self.engine:stop()
 end
 
-local function resultText(result)
+local function resultText(result, wifi_off)
   local lines = {
     T(_("Sent: %1"), result.sent or 0),
     T(_("Skipped, already the same or newer on Hardcover: %1"), result.skipped or 0),
@@ -124,11 +128,14 @@ local function resultText(result)
   if result.interrupted then
     table.insert(lines, _("Sending stopped, the rest goes with the next sync."))
   end
+  if wifi_off then
+    table.insert(lines, _("Wi-Fi was turned on for the sync and is off again."))
+  end
   return table.concat(lines, "\n")
 end
 
-local function resultBody(result, width)
-  local body = { Page.paragraph(resultText(result), width, "cfont") }
+local function resultBody(result, width, wifi_off)
+  local body = { Page.paragraph(resultText(result, wifi_off), width, "cfont") }
   local lines = {}
   for _i, err in ipairs(result.errors or {}) do
     table.insert(lines, err.title .. ": " .. err.message)
@@ -142,6 +149,7 @@ local function resultBody(result, width)
 end
 
 function SyncProgress:onDone(result)
+  local wifi_off = AutoWifi.release()
   local attention = #self.store:attention()
   local row = { { text = _("Close"), callback = function() self:close() end } }
   if attention > 0 then
@@ -152,7 +160,7 @@ function SyncProgress:onDone(result)
     end })
   end
   self:switchTo(Page:new { title = _("Sync"), subtitle = _.date(os.time()) .. ", " .. os.date("%H:%M"),
-    buttons = { row }, close_callback = function() self:close() end, body = resultBody(result, Page.contentWidth()) })
+    buttons = { row }, close_callback = function() self:close() end, body = resultBody(result, Page.contentWidth(), wifi_off) })
 end
 
 function SyncProgress:close()

@@ -216,6 +216,7 @@ end
 
 function HardcoverApp:onResume()
   self:offerSync()
+  self:remind()
 end
 
 function HardcoverApp:onNetworkConnected()
@@ -223,14 +224,27 @@ function HardcoverApp:onNetworkConnected()
 end
 
 -- The engine waits for the limiter on a scheduled task: stopping it unschedules that task.
-function HardcoverApp:onSuspend()
+function HardcoverApp:stopEngine()
   if self.engine then
     self.engine:stop()
   end
 end
 
--- Days are copied from statistics on close, so a reset or disabled statistics plugin later loses nothing.
+-- The reader usually goes to sleep with the book open: its days are recorded on sleep as well as on close.
+function HardcoverApp:onSuspend()
+  self:stopEngine()
+  if self.ui.document then
+    self:recordDays("suspend")
+  end
+end
+
 function HardcoverApp:onCloseDocument()
+  self:recordDays("close")
+  self:remind()
+end
+
+-- Days are copied from statistics, so a reset or disabled statistics plugin later loses nothing.
+function HardcoverApp:recordDays(on)
   local md5 = self.ui.doc_settings and self.ui.doc_settings:readSetting("partial_md5_checksum")
   local store = md5 and self.settings:store()
   local book = store and store:bookByMd5(md5)
@@ -245,9 +259,8 @@ function HardcoverApp:onCloseDocument()
     end
     local ms = time.to_ms(time.since(started))
     logger.dbg("Hardcover: deriveDays", ms, "ms")
-    Log.event("close_book", { book_id = book.id, days = #days, ms = ms })
+    Log.event("close_book", { book_id = book.id, days = #days, ms = ms, on = on })
   end
-  self:remind()
 end
 
 -- Shown on the next tick: the file manager opens after the close and would cover a message shown now.
@@ -289,7 +302,7 @@ function HardcoverApp:registerHighlight()
 end
 
 function HardcoverApp:onCloseWidget()
-  self:onSuspend()
+  self:stopEngine()
   self.engine = nil
   -- finalizes the prepared statements; the next user (file manager instance) reopens lazily
   local store = package.loaded["hardcoveroffline/lib/store"]

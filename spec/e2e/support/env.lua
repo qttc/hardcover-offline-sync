@@ -86,6 +86,10 @@ function NetworkMgr:isOnline()
   return Env.connected
 end
 
+function NetworkMgr:disableWifi()
+  Env.connected = false
+end
+
 -- A tap on Sync with Wi-Fi off: the device connects, then the action runs.
 function NetworkMgr:turnOnWifiAndWaitForConnection(callback)
   Env.connected = true

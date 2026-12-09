@@ -4,7 +4,8 @@ local UIManager = require("ui/uimanager")
 
 local _ = require("hardcoveroffline/lib/l10n")
 
-local AutoWifi = {}
+-- turned_on: this plugin turned Wi-Fi on for the current action; release() turns it off again when it is over.
+local AutoWifi = { turned_on = false }
 
 -- The user's tap on a network action is the consent: no second «Turn on Wi-Fi?» ask. The check is a live
 -- connection: PocketBook drops it in sleep while its Wi-Fi stays on, and the power flag alone made the plugin
@@ -16,7 +17,20 @@ function AutoWifi.whenConnected(callback)
   if G_reader_settings:isTrue("airplanemode") then
     return UIManager:show(InfoMessage:new { text = _("Airplane mode is on: turn it off to reach Hardcover.") })
   end
-  NetworkMgr:turnOnWifiAndWaitForConnection(callback)
+  NetworkMgr:turnOnWifiAndWaitForConnection(function()
+    AutoWifi.turned_on = true
+    callback()
+  end)
+end
+
+-- Wi-Fi the user turned on stays on. Returns true when it turned Wi-Fi off, for the sync result to say so.
+function AutoWifi.release()
+  if not AutoWifi.turned_on then
+    return false
+  end
+  AutoWifi.turned_on = false
+  NetworkMgr:disableWifi()
+  return true
 end
 
 return AutoWifi

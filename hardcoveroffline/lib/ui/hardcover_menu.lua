@@ -135,6 +135,8 @@ function HardcoverMenu:settingsItems()
     table.insert(items, { text = T(_("Last sync: %1"), _.date(last_sync) .. ", " .. os.date("%H:%M", last_sync)),
       enabled = false })
   end
+  table.insert(items, { text = T(_("Version %1"), table.concat(require("hardcoveroffline/lib/version"), ".")),
+    enabled = false })
   return items
 end
 

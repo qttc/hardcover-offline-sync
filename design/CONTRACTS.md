@@ -37,7 +37,7 @@ Events (who logs what):
 | Name | Where | Fields |
 |---|---|---|
 | `init` | main | `ms`, `version`, `lang` |
-| `close_book` | main | `book_id`, `days`, `ms` |
+| `close_book` | main | `book_id`, `days`, `ms`, `on` (close, suspend) |
 | `reminder` | main, when shown | `ms` (the check) |
 | `book_page` | ui/book_page | `book_id`, `cover` (true when taken from the cover cache), `ms` (open, data and widgets) |
 | `plan_build` | planner | `books`, `actions`, `review`, `attention`, `flat` (days settled flat by this build), `ms`, `err` |

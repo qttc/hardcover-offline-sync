@@ -247,4 +247,6 @@ return {
   ["The debug journal is empty."] = "Отладочный журнал пуст.",
   ["Debug journal saved to %1"] = "Журнал сохранён: %1",
   ["Could not write %1"] = "Не удалось записать %1",
+  ["Version %1"] = "Версия %1",
+  ["Wi-Fi was turned on for the sync and is off again."] = "Wi-Fi включался для синхронизации и снова выключен.",
 }

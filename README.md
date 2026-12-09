@@ -4,7 +4,7 @@ A KOReader plugin that keeps your reading history on the device and sends it to 
 
 It is built for e-readers that stay offline most of the time. On PocketBook, for example, KOReader cannot turn Wi-Fi on by itself, so plugins that send progress on every page turn quietly lose it. This plugin reads KOReader's own statistics instead and sends each reading day with its real date.
 
-Status: 0.1.0, the first public version. It is in use on a PocketBook 634; other devices have not been tested yet. Reports from Kobo, Kindle and Android users are welcome.
+Status: 0.2.0. It is in use on a PocketBook 634; other devices have not been tested yet. Reports from Kobo, Kindle and Android users are welcome.
 
 ## Who it is for
 
@@ -26,8 +26,8 @@ If your reader is always online and you want live progress on every page turn, t
 - **Days without a new page.** A day whose progress is smaller than one page of the Hardcover edition (a long KOReader rendering mapped to a short edition) is recognised offline and not counted as waiting; it would not change anything on Hardcover.
 - **Needs attention.** A list of books that could not be sent: unconfirmed matches, editions without a page count, conflicts with Hardcover, send errors.
 - **Sync prompt.** When Wi-Fi connects and there is something unsent, the plugin asks whether to send it. Nothing goes out without your confirmation, and you can stop a sync at any time.
-- **Connects on tap.** Sync now, Wizard and Sign in check for a live connection and connect Wi-Fi themselves, with no second "Turn on Wi-Fi?" question. PocketBook drops the connection in sleep while its Wi-Fi icon stays on; the plugin no longer mistakes that for Wi-Fi being off.
-- **Reminders.** On closing a book, a short message when records have waited longer than a set number of days (30 by default) or a finished book has not been sent, at most once a day. From day 150 after the last sign-in refresh it also says when the Hardcover sign-in expires (it lasts six months without a sync).
+- **Connects on tap.** Sync now, Wizard and Sign in check for a live connection and connect Wi-Fi themselves, with no second "Turn on Wi-Fi?" question. PocketBook drops the connection in sleep while its Wi-Fi icon stays on; the plugin no longer mistakes that for Wi-Fi being off. Wi-Fi the plugin turned on is turned off again when the sync is over, and the result says so; Wi-Fi you turned on yourself stays on.
+- **Reminders.** On closing a book or waking the reader, a short message when records have waited longer than a set number of days (30 by default) or a finished book has not been sent, at most once a day. From day 150 after the last sign-in refresh it also says when the Hardcover sign-in expires (it lasts six months without a sync).
 - **Debug journal.** An optional log of plugin events you can export and attach to a bug report. It contains no titles, tokens or file paths (see Privacy).
 - **Languages.** English and Russian, following the KOReader language setting.
 
@@ -60,7 +60,7 @@ The plugin can live next to the original hardcoverapp.koplugin: it has its own m
 ## How sync works
 
 1. While you read, KOReader records page turns in its statistics database; the plugin writes nothing on page turns.
-2. When you close a book, the plugin turns those statistics into reading days and adds them to its local journal, next to your status, date and rating changes. A day that does not reach a new page of the Hardcover edition is marked as such right away. Tools → Hardcover → Waiting to send shows what the next sync will send.
+2. When you close a book or the reader goes to sleep, the plugin turns those statistics into reading days and adds them to its local journal, next to your status, date and rating changes. A day that does not reach a new page of the Hardcover edition is marked as such right away. Tools → Hardcover → Waiting to send shows what the next sync will send.
 3. When Wi-Fi connects, when you open a book or wake the reader with Wi-Fi on, or when you tap Sync now, it asks whether to send the unsent records.
 4. Records go out book by book in order, about one request per second, each with its original date. Hardcover already having the same or newer data means the record is skipped, not duplicated.
 5. Anything that fails stays in the journal and goes with the next sync; books that need a decision from you appear in Needs attention.
