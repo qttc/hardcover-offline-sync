@@ -17,9 +17,9 @@ local function median(values)
 end
 
 -- As onCloseDocument does it: one transaction around deriveDays.
-local function deriveInTransaction(md5)
+local function deriveInTransaction(md5, ui)
   Store:transaction(function()
-    KoreaderSource:deriveDays(md5)
+    KoreaderSource:deriveDays(md5, ui)
   end)
 end
 
@@ -80,6 +80,28 @@ describe("9. Performance canon", function()
       .. "device estimate x10: %.0f -> %.0f ms", #book.rows, #book.expected.days, before, after, before * 10,
       after * 10))
     expect.le(after * 3, before, "journal read ms x3")
+  end)
+
+  -- The reader sleeps and wakes many times a day without reading: each sleep records the days again.
+  it("sleep with nothing read since the last record: no statistics flush, no writes, no settling", function()
+    local book = denseLinkedBook()
+    local flushes = 0
+    local ui = { statistics = { page_stat = { [12] = { { os.time(), 0 } } },
+      insertDB = function() flushes = flushes + 1 end } }
+    local changes = App.changes()
+    local idle = medianOf(9, function() deriveInTransaction(book.md5, ui) end)
+    expect.eq(App.changes() - changes, 0, "rows written")
+    expect.eq(flushes, 0, "insertDB with only the page open now")
+    ui.statistics.page_stat[12][1][2] = 40
+    deriveInTransaction(book.md5, ui)
+    expect.eq(flushes, 1, "a page read is flushed")
+    Gen.append(Env.dir, book.md5, { { page = 7, start_time = os.time() - 60, duration = 40, total_pages = 300 } })
+    changes = App.changes()
+    local grown = timed(function() deriveInTransaction(book.md5, ui) end)
+    expect.ok(App.changes() > changes, "a grown day is recorded")
+    note(string.format("sleep on the 20 000-row book: %.1f ms with nothing new (no writes), %.1f ms with a page "
+      .. "read; device estimate x10: %.0f / %.0f ms plus the flash commits saved", idle, grown, idle * 10,
+      grown * 10))
   end)
 
   it("store open + scanBooks of 200 books", function()

@@ -248,12 +248,12 @@ function Store:saveRemote(link_id, user_book, created_shelf)
   ]], encode(user_book), encode(user_book or {}), user_book and user_book.id, bool(created_shelf), link_id)
 end
 
--- Day actions of the link before a date, oldest first: what deriveDays does not read from statistics again.
-function Store:recordedDays(link_id, before_date)
+-- Day actions of the link up to a date, oldest first: what deriveDays does not read from statistics again.
+function Store:recordedDays(link_id, last_date)
   return queryRows([[
     SELECT key, payload, occurred_at FROM action
-    WHERE link_id = ? AND key >= 'day:1:' AND key < ? AND state != 'superseded' ORDER BY key
-  ]], link_id, "day:1:" .. before_date)
+    WHERE link_id = ? AND key >= 'day:1:' AND key <= ? AND state != 'superseded' ORDER BY key
+  ]], link_id, "day:1:" .. last_date)
 end
 
 function Store:setDerivedDay(link_id, date)

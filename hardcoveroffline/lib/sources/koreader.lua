@@ -103,7 +103,7 @@ local function midnight(date)
   return os.time({ year = tonumber(year), month = tonumber(month), day = tonumber(day), hour = 0 })
 end
 
--- Days recorded before the derived day: statistics may have grown the derived day itself.
+-- Days recorded before the derived day; the derived day's own record comes second, statistics may have grown it.
 local function recordedDays(link)
   local days = {}
   for _, action in ipairs(link and link.derived_day and Store:recordedDays(link.id, link.derived_day) or {}) do
@@ -111,7 +111,17 @@ local function recordedDays(link)
     table.insert(days, { date = action.key:sub(#"day:1:" + 1), pct = payload.pct, page = payload.page,
       total_pages = payload.total_pages, seconds = payload.seconds, last_at = action.occurred_at })
   end
+  if days[1] and days[#days].date == link.derived_day then
+    return days, table.remove(days)
+  end
   return days
+end
+
+-- Statistics hold nothing new since the last record: the derived day read again is the day recorded.
+local function unchanged(new_days, derived)
+  local day = new_days[1]
+  return #new_days == 1 and derived ~= nil and day.date == derived.date and day.last_at == derived.last_at
+    and day.seconds == derived.seconds and day.page == derived.page and day.total_pages == derived.total_pages
 end
 
 local function recordDays(book_id, link_id, days)
@@ -131,22 +141,40 @@ local function recordDays(book_id, link_id, days)
   end)
 end
 
--- The open book's current session stays in memory until insertDB flushes it.
+-- Page times with a duration not in the database yet; a duration of 0 is the page open now, insertDB skips it too.
+-- A page_stat of another shape counts as unsaved.
+local function hasUnsaved(statistics)
+  if type(statistics.page_stat) ~= "table" then
+    return true
+  end
+  for _, times in pairs(statistics.page_stat) do
+    for _, entry in ipairs(times) do
+      if type(entry) ~= "table" or tonumber(entry[2]) ~= 0 then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+-- The open book's current session stays in memory until insertDB flushes it. insertDB writes the book row
+-- (commits on the reader's flash) even with nothing to insert, so a session already saved is not flushed again.
 function KoreaderSource.flushStatistics(ui)
-  if ui and ui.statistics then
-    ui.statistics:insertDB()
+  local statistics = ui and ui.statistics
+  if statistics and hasUnsaved(statistics) then
+    statistics:insertDB()
   end
 end
 
 -- Days of the book from the journal and statistics, nothing written: a linked book reads statistics only from its
--- last recorded day on, earlier days are already day actions. Also the book and its link.
+-- last recorded day on, earlier days are already day actions. Also the book, its link and the derived day's record.
 local function readDays(md5)
   local book = Store:bookByMd5(md5)
   local link = book and Store:activeLink(book.id)
-  local days = recordedDays(link)
+  local days, derived = recordedDays(link)
   local since = link and link.derived_day and midnight(link.derived_day)
   local new_days = KoreaderSource.aggregateDays(StatisticsDb:pageRows(md5, since), days[#days])
-  return days, new_days, book, link
+  return days, new_days, book, link, derived
 end
 
 local function append(days, more)
@@ -170,14 +198,14 @@ function KoreaderSource.readingStats(md5)
   return { pct = days[#days].pct, days = #days, first = days[1], last = days[#days], seconds = seconds }
 end
 
--- Every reading day of the book, recorded as day actions for a linked book.
--- Pass ui only for the open book, its session is flushed first.
+-- Every reading day of the book, recorded as day actions for a linked book; nothing is written when statistics
+-- hold nothing new. Pass ui only for the open book, its session is flushed first.
 -- Second result: the days settled flat, nil when nothing was recorded.
 function KoreaderSource:deriveDays(md5, ui)
   self.flushStatistics(ui)
-  local days, new_days, book, link = readDays(md5)
+  local days, new_days, book, link, derived = readDays(md5)
   local flat
-  if link and #new_days > 0 then
+  if link and #new_days > 0 and not unchanged(new_days, derived) then
     recordDays(book.id, link.id, new_days)
     flat = FlatDays.settle(Store, book.id)
   end
