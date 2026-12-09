@@ -32,7 +32,7 @@ ljsqlite3 needs the LuaJIT FFI, and busted on this machine is installed for Lua 
 | `resilience_e2e.lua` | 2, 3, 8: every failure kind injected at every request position of a sync, then a rerun must converge |
 | `rules_e2e.lua` | 4-7: unconfirmed match, shelf ahead and conflicts, re-derived days, edition change |
 | `legacy_e2e.lua` | 10-13: user of the old plugin |
-| `flat_days_e2e.lua` | Days without a new page (1746 KOReader pages, 497 in the edition): settled offline, out of every count, back in the queue once grown; daily = 0; no edition pages |
+| `flat_days_e2e.lua` | Days without a new page (1746 KOReader pages, 497 in the edition): settled offline, out of every count and every screen but the history, back in the queue once grown; daily = 0; no edition pages |
 | `screens_e2e.lua` | The menu order, the wizard summary count, the book page data and the reminder on book close over the pending view; times of the book page data and of the reminder check |
 | `bookplate_e2e.lua` | The run outcome query (one book, a few, 46 books with its time, an interrupted run), the look the sync result picks, footer lines only when not zero, waiting to send and the wizard start and summary built over the inert widgets |
 | `perf_e2e.lua` | 9: deriveDays on 20 000 rows, scanBooks of 200 books, heap growth over 46 books |

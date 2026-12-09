@@ -28,16 +28,12 @@ end
 -- Only the lines that say something: a count of 0 is left out.
 function SyncResult.footerLines(result, wifi_off)
   local lines = {}
-  if result.flat > 0 then
-    table.insert(lines, _.plural(result.flat, "%1 day without a new page was left out.",
-      "%1 days without a new page were left out."))
-  end
   if result.skipped > 0 then
-    table.insert(lines, _.plural(result.skipped, "%1 record was already on Hardcover.",
-      "%1 records were already on Hardcover."))
+    table.insert(lines, _.plural(result.skipped, "%1 record was already on Hardcover, left as is.",
+      "%1 records were already on Hardcover, left as they are."))
   end
   if wifi_off then
-    table.insert(lines, _("Wi-Fi was turned on for the sync and is off again."))
+    table.insert(lines, _("Wi-Fi was on for the sync and is off again."))
   end
   return lines
 end
@@ -115,7 +111,7 @@ function SyncResult:few()
   return body
 end
 
--- «page 187 of 497 · +14 pages»: the tick on the bar is the page the last sync sent.
+-- «page 187 of 497 on Hardcover · +14 in 3 days»: the tick on the bar is the page the last sync sent.
 local function stage(book, width)
   local column = VerticalGroup:new { Plate.space(24),
     Plate.text(book.title or _("Untitled"), 25, width, "bold", "center") }
@@ -124,9 +120,9 @@ local function stage(book, width)
   end
   if book.pages and book.edition_pages then
     local before = book.pages_before or 0
-    local caption = T(_("page %1 of %2"), book.pages, book.edition_pages)
-    if book.pages > before then
-      caption = caption .. " · " .. _.plural(book.pages - before, "+%1 page", "+%1 pages")
+    local caption = T(_("page %1 of %2 on Hardcover"), book.pages, book.edition_pages)
+    if book.pages > before and book.days > 0 then
+      caption = caption .. " · " .. T(_("+%1 in %2"), book.pages - before, _.plural(book.days, "%1 day", "%1 days"))
     end
     table.insert(column, Plate.space(16))
     table.insert(column, Plate.bar(book.pages / book.edition_pages,
@@ -139,7 +135,7 @@ end
 function SyncResult:single()
   local book = self.books[1]
   local headline = book.days > 0 and book.days == book.sent
-    and _.plural(book.days, "%1 day delivered", "%1 days delivered")
+    and _.plural(book.days, "%1 reading day sent", "%1 reading days sent")
     or _.plural(book.sent, "%1 record delivered", "%1 records delivered")
   return { Plate.head({ kicker = self:kicker(), headline = headline }, self.width), Plate.rule(self.width),
     stage(book, self.width) }
@@ -175,7 +171,7 @@ function SyncResult:huge()
     last = book.last_day and (not last or book.last_day > last) and book.last_day or last
   end
   local minutes = math.max(1, math.floor(((self.info.finished_at or 0) - (self.info.started_at or 0)) / 60 + 0.5))
-  local sent = T(_("sent in %1 min"), minutes)
+  local sent = T(_("the sending took %1 min"), minutes)
   local finished, reading = groups[STATUS.FINISHED], groups.reading
   local body = { Plate.head({ kicker = self:kicker(), headline = totals(self.books),
     sub = first and T(_("reading %1, %2"), Plate.dayRange(first, last), sent) or sent }, width),
@@ -192,6 +188,12 @@ function SyncResult:huge()
   return body
 end
 
+-- «on Hardcover: Read», the status the shelf has instead of the one the user chose.
+local function remoteStatus(remote)
+  local name = remote and CardDraft.STATUS_NAME[remote.status_id]
+  return name and T(_("on Hardcover: %1"), name) or _("another status on Hardcover")
+end
+
 -- What waits after the run and why; also the set of partly sent books, which the sent list leaves out.
 function SyncResult:waitingRows(waiting)
   local sent, rows, partly = {}, {}, {}
@@ -202,18 +204,17 @@ function SyncResult:waitingRows(waiting)
     end
   end
   for _i, book in ipairs(waiting.books) do
-    if book.records > 0 then
-      local done = sent[book.book_id] and sent[book.book_id].sent or 0
-      partly[book.book_id] = done > 0
-      table.insert(rows, { title = book.title or _("Untitled"),
-        value = done > 0 and T(_("%1 of %2"), done, done + book.records) or _("waits"),
-        sub = book.days > 0 and _.plural(book.days, "%1 day waits", "%1 days wait")
-          or _.plural(book.records, "%1 record waits", "%1 records wait") })
-    end
+    local done = sent[book.book_id] and sent[book.book_id].sent or 0
+    partly[book.book_id] = done > 0
+    table.insert(rows, { title = book.title or _("Untitled"),
+      value = done > 0 and _.plural(done + book.records, "%2 of %1 record", "%2 of %1 records", done)
+        or _("next time"),
+      sub = book.days > 0 and _.plural(book.days, "%1 day waits", "%1 days wait")
+        or _.plural(book.records, "%1 record waits", "%1 records wait") })
   end
   for _i, book in ipairs(self.attention) do
     if book.plan_state == "conflict" then
-      table.insert(rows, { title = book.title or _("Untitled"), value = _("differs"),
+      table.insert(rows, { title = book.title or _("Untitled"), value = remoteStatus(book.remote),
         sub = _("Hardcover has another status: choose in Needs attention") })
     end
   end
@@ -222,12 +223,8 @@ end
 
 function SyncResult:reason()
   local result = self.result
-  if self.stopped then
-    return _("stopped, the rest waits on the reader")
-  elseif result.errors[1] then
-    return result.errors[1].message
-  end
-  return result.interrupted and _("the connection dropped, the rest waits on the reader") or nil
+  return self.stopped and _("You stopped the sync, the rest goes next time") or result.errors[1]
+    and result.errors[1].message or result.interrupted and _("The connection dropped, the rest goes next time") or nil
 end
 
 function SyncResult:interrupted()
@@ -245,15 +242,16 @@ function SyncResult:interrupted()
   end
   -- A refused record is neither sent nor in the queue until the next run retries it.
   local body = { Plate.head({ kicker = self:kicker(), sub = self:reason(),
-    headline = T(_("%1 of %2 records"), sent, sent + waiting.records + self.result.failed) }, width) }
+    headline = _.plural(sent + waiting.records + self.result.failed, "Sent %2 of %1 record", "Sent %2 of %1 records",
+      sent) }, width) }
   if #rows > 0 then
     table.insert(body, Plate.rule(width))
     table.insert(body, Plate.rows(rows, width, { numbered = true }))
   end
   if waiting.records > 0 then
     table.insert(body, Plate.notice(_.plural(waiting.records,
-      "The %1 record that did not go out stays in the journal and goes with the next sync. Nothing is sent twice.",
-      "The %1 records that did not go out stay in the journal and go with the next sync. Nothing is sent twice."),
+      "%1 record did not make it. It is on the reader and goes next time, without repeats.",
+      "%1 records did not make it. They are on the reader and go next time, without repeats."),
       width))
   end
   return body

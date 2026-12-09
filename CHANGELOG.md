@@ -10,6 +10,13 @@ All notable changes to this project are documented here. The format is based on 
 - The sync result adapts to what went out: one book gets the stage with a bar and a tick where the last sync left off; up to 7 books get a numbered list, finished first; more get counts by status, the last 3 finished and the books in progress, with All books for the full list; an interrupted run or one with errors or a conflict says how much of how much went out, what waits and why, and that nothing is sent twice.
 - The main action of a screen (Sync now, Start, Send, Needs attention) is a black button.
 - Current book: a bar with a tick at the last sent page, days, time read and the start date as figures; what waits moved to the footer.
+- Days without a new page are mentioned only in the book's history («goes with a new page»): the sync result, waiting to send and the current book no longer talk about them.
+- New texts across the menu, history, current book, waiting to send, sync result, wizard, reminder and sending screen. The menu shows «N to send» and the bare count for Waiting to send; a read in the history says «Started reading» or «Finished» with its date; waiting to send lists per book what waits (reading days, rating, status, quotes) and the day range; a conflict in the sync result names the status on Hardcover.
+
+### Fixed
+
+- Wizard summary: books the matcher accepted by ISBN were counted twice in the headline and in the Send button.
+- Wizard summary: a book already the same on Hardcover says so instead of «undecided».
 
 ## [0.2.1] - 2026-12-09
 

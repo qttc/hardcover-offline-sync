@@ -58,18 +58,18 @@ UI: settings → «Debug journal» toggle and «Export debug journal» (copies t
 
 One core answer to «what will the next sync send», used by every screen: the menu count, the pending screen, the book page, the card's daily row, the wizard summary, the history. Screens never count actions themselves.
 
-- `store:pendingSummary()` → `{ books = { { book_id, title, records, days, flat_days, first_day, last_day } }, records, flat_days, last_sync }`. `records` = what `pendingCount()` counts today minus flat days; `last_sync` = finish time of the last run with result `ok`, or nil.
-- `store:bookPending(book_id)` → `{ records, days, flat_days, sent_days, first_day, last_day, last_sent }` for one book (a volume group counts as one book under its lead); `last_sent` = the newest `sent_at` of its actions, or nil. The books of `pendingSummary` carry `last_sent` too.
+- `store:pendingSummary()` → `{ books = { { book_id, title, records, days, statuses, ratings, quotes, first_day, last_day } }, records, last_sync }`: books with `records > 0` only. `records` = what `pendingCount()` counts (flat days are settled as skipped, so never in it); `days`, `statuses`, `ratings`, `quotes` = the sendable ones of that type; `first_day`/`last_day` = the range of the sendable days; `last_sync` = finish time of the last run with result `ok`, or nil.
+- `store:bookPending(book_id)` → `{ records, days, statuses, ratings, quotes, first_day, last_day, last_sent }` for one book (a volume group counts as one book under its lead); `last_sent` = the newest `sent_at` of its actions, or nil. The books of `pendingSummary` carry `last_sent` too.
 - `store:pendingSince()` → `{ records, oldest, finished }`: the sendable records (no `sending` ones), the oldest `occurred_at` among them, whether a Read status is one of them. For the reminder on book close, cheaper than `pendingSummary`.
 - **Flat day:** a day action whose progress maps (`PageMapper.mapPct`, edition pages of the link, group share for a volume) to the same or a lower edition page than the day before it (the last sent day or the previous pending day). It is never sent. It is settled locally when days are recorded (`KoreaderSource:deriveDays`) and again before a run, without the network: state `skipped`, `last_error = 'flat'`. A link without edition pages has no flat days (its days wait for pages). A flat day whose payload grows later goes back to `pending` (`upsertAction` already does this).
-- History shows a flat day as «no new page in this edition». Sync result adds `flat` to `sent`/`skipped`/`failed`; the result screen's footer says «N days without a new page were left out».
+- Silence (decision 09.12): a flat day is shown only in the book's history, labelled «goes with a new page». No count, footer or row on any other screen mentions it; the engine result has no `flat` field.
 
 ## Menu (decision 06.12)
 
 ```
 Hardcover
-  Sync now                 N records     (First sync · N books / Sign in to Hardcover)
-  Waiting to send          N records ›   pending screen, also when N = 0 (shows last sync)
+  Sync now                 N to send · N new books   (all sent dd.mm / First sync · N books / Sign in to Hardcover)
+  Waiting to send          N         ›   pending screen, only when N > 0
   Needs attention (N)      ›             only if N > 0
   Current book: <title>    ›             full-screen book page, only with a book open
   Wizard
@@ -80,22 +80,22 @@ Hardcover
 
 The book page, waiting to send, the wizard start and summary and the sync result share one look (`design/mockups/bookplate.html`, `sync-result.html`), built from `ui/plate.lua`: spaced-capital kicker, Noto Serif headline, diamond rule, numbered rows (roman numerals, bold title, value right, italic line under it, › when tappable), tally of counts (a count of 0 is left out), bar with a tick, italic footer on the bottom of the body. `Plate.page` is a `Page` with the plate margin; `Page` takes `footer` (pinned to the bottom of the body, at the end of a scrolled body when there is no room) and a button with `primary = true` (drawn inverted: white on black). Menus, choosers, the wizard card and the sending screen keep KOReader's own look.
 
-The book page (`ui/book_page.lua`) is a full-screen `Page`: cover from cache when present, series as the kicker, title, author, «Hardcover: <edition>, N pages»; bar of the open document with a tick at the last sent day's share, «page X of Y» in edition pages (document pages for a volume or without edition pages); facts days, time read, started; rows Status, Rating, Hardcover book; footer «N records wait, N days without a new page. Last sent dd.mm.», only the parts that are not zero; buttons History and Sync now (the regular sync of all books, no per-book sync).
+The book page (`ui/book_page.lua`) is a full-screen `Page`: cover from cache when present, series as the kicker, title, author, «Hardcover: <edition>, N pages»; bar of the open document with a tick at the last sent day's share, «page X of Y» in edition pages (document pages for a volume or without edition pages); facts days, time read, started; rows Status, Rating, Hardcover book; footer «N records of this book are not sent yet. Last sent dd.mm.», only the parts that are not zero; buttons History and Sync now (the regular sync of all books, no per-book sync).
 
-The pending screen (`ui/pending.lua`, `Pending.show { store, current_book_id, open_book, sync }`): kicker with the last sync, headline «N books, N records» or «Nothing waits», «N days on the reader since then», one numbered row per book (records right, days and range, flat days); the open book's row opens the book page; footer with the flat days when > 0.
+The pending screen (`ui/pending.lua`, `Pending.show { store, current_book_id, open_book, sync }`): kicker with the last sync, headline «N books, N records» or «Nothing waits», «Everything is kept on the reader, nothing gets lost.» when something waits, one numbered row per book (records right; under it what waits: «N reading days, rating, status, quotes · from dd.mm to dd.mm», only the parts present, the range only with days); the open book's row opens the book page; no footer.
 
 The sync result (`ui/sync_result.lua`, `SyncResult.page { store, result, wifi_off, stopped, on_close, on_attention }`) reads the engine result (`run_id` added by `finish`), `store:runOutcome(run_id)`, `store:runInfo(run_id)`, `pendingSummary()` and `attention()`, and picks one look (`SyncResult.case`):
 
 | Look | When | Shows |
 |---|---|---|
-| interrupted | interrupted, a failed action, an error, or a book in conflict | «sent of sent + waiting + failed records», reason, fully sent books, then waiting (one row with «sent of total» for a book cut in the middle), failed with Hardcover's answer, conflicts; a framed note that the rest waits |
-| single | one book sent | «N days delivered» (or records), the book with a bar: tick at the page sent before the run |
+| interrupted | interrupted, a failed action, an error, or a book in conflict | «Sent N of M records», reason (stopped by the user, connection lost, an error), fully sent books, then waiting («next time», or «N of M records» for a book cut in the middle), failed with Hardcover's answer, conflicts («on Hardcover: <status>» from `plan_item.remote`, which `attention()` returns); a framed note that the rest goes next time |
+| single | one book sent | «N reading days sent» (or records), the book with a bar: tick at the page sent before the run, «page X of Y on Hardcover · +N in N days» |
 | few | up to 7 books (or none) | «N books, N records», «after N days offline», one row per book, finished first, then by the last day sent |
 | huge | more than 7 books | tally read / reading / abandoned, the last 3 finished, books in progress on one line with their share, «All books» opens the full list |
 
 - `store:runOutcome(run_id)` → per book with an action of the run in `sent` or `failed`: `{ book_id, title, authors, edition_pages, sent, failed, days, first_day, last_day, pages, pages_before, status_id, status_at, rating, last_at, error }`. `pages` = the highest `progress_pages` in the run's `sent_payload`; `pages_before` = the highest one sent by earlier runs of the link. A volume group is one row under its lead (the last volume), as in `pendingSummary()`. Index `action_run` (schema step 10).
 - `store:runInfo(run_id)` → `{ started_at, finished_at, previous }`: `previous` = finish of the last `ok` run before it (nil: the first sync).
-- Footer lines only when not zero: flat days left out, records already on Hardcover, Wi-Fi turned off. «Needs attention (N)» is the primary button when `attention()` is not empty.
+- Footer lines only when not zero: records already on Hardcover, Wi-Fi turned off. «Needs attention (N)» is the primary button when `attention()` is not empty.
 
 ## Reminder and sign-in expiry
 

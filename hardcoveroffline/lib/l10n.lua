@@ -48,11 +48,12 @@ local L10n = setmetatable({}, {
   end,
 })
 
--- "%1" in the chosen form becomes n. A translation gives a plural as { one = ..., few = ..., many = ... }.
-function L10n.plural(n, singular, plural)
+-- "%1" in the chosen form becomes n, "%2" and on the extra arguments. A translation gives a plural as
+-- { one = ..., few = ..., many = ... }.
+function L10n.plural(n, singular, plural, ...)
   local forms, rule = ensureLoaded()[singular], PLURAL_RULES[language]
   local form = type(forms) == "table" and rule and forms[rule(n)]
-  return T(form or (n == 1 and singular or plural), n)
+  return T(form or (n == 1 and singular or plural), n, ...)
 end
 
 -- Dates and decimals follow the UI language; os.date("%b") would follow the C locale instead.

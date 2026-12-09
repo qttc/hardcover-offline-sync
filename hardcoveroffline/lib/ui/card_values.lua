@@ -109,6 +109,8 @@ function CardValues.summaryLine(draft, records)
   local state = draft.item.state
   if state == "skipped" then
     return _("skipped")
+  elseif state == "in_sync" then
+    return _("same on Hardcover")
   elseif state ~= "decided" then
     return _("undecided")
   end

@@ -1,5 +1,5 @@
 -- Msgids are found by pattern in the sources, so a call counts only when written as
---   _("literal")  or  _.plural(n, "singular", "plural")
+--   _("literal")  or  _.plural(n, "singular", "plural"[, more arguments])
 -- with a double-quoted literal and no `"` inside it; concatenated, [[long]] or variable msgids are not seen.
 local MODULE = "hardcoveroffline/lib/l10n"
 local SOURCES = "find hardcoveroffline main.lua _meta.lua -name '*.lua' -not -path 'hardcoveroffline/l10n/*'"
@@ -24,7 +24,7 @@ local function usedMsgids()
     for msgid in source:gmatch('%f[%w_]_%(%s*"([^"]*)"%s*%)') do
       used[unescape(msgid)] = path
     end
-    for msgid in source:gmatch('_%.plural%(.-,%s*"([^"]*)",%s*"[^"]*"%s*%)') do
+    for msgid in source:gmatch('_%.plural%(.-,%s*"([^"]*)",%s*"[^"]*"%s*[,)]') do
       used[unescape(msgid)], plurals[unescape(msgid)] = path, true
     end
   end

@@ -142,21 +142,21 @@ function Wizard:showStart()
   local width, counts = Plate.width(), self:startCounts()
   local function count(t, key) return t[key] or 0 end
   local found = {}
-  for _i, method in ipairs { { "isbn", _("by ISBN") }, { "legacy", _("linked in the old plugin, check") },
-    { "title", _("by title, needs confirming") }, { "none", _("no match") } } do
+  for _i, method in ipairs { { "isbn", _("by ISBN") }, { "legacy", _("from the old Hardcover plugin, check") },
+    { "title", _("by title, confirm the book") }, { "none", _("no match") } } do
     if count(counts.method, method[1]) > 0 then
       table.insert(found, { title = method[2], value = tostring(counts.method[method[1]]), plain = true })
     end
   end
-  local footer = { _("Books already the same on Hardcover are skipped.") }
+  local footer = { _("Books that are the same on Hardcover I skip.") }
   if (self.auto_count or 0) > 0 then
-    table.insert(footer, 1, _.plural(self.auto_count, "%1 book matched by ISBN goes without questions.",
-      "%1 books matched by ISBN go without questions."))
+    table.insert(footer, 1, T(_("%1 of them I accept without questions: Hardcover has them for sure."),
+      self.auto_count))
   end
   self:switchTo(Plate.page { title = self.first_run and _("First sync") or _("New books"),
     body = { Plate.head({ kicker = "Hardcover · " .. (self.first_run and _("first sync") or _("new books")),
       headline = _.plural(#self.books, "%1 book with reading history", "%1 books with reading history"),
-      sub = _("one screen per book, then everything goes out at once") }, width),
+      sub = _("I show the books one by one, then send everything at once.") }, width),
       Plate.rule(width),
       Plate.tally({ { count(counts.status, STATUS.FINISHED), _("read") }, { count(counts.status, STATUS.DNF),
         _("abandoned") }, { count(counts.status, STATUS.READING), _("reading") } }, width),
@@ -221,8 +221,8 @@ function Wizard:showSummary()
   self.store:meta(CURSOR, "") -- the review reached its end: the next one starts from the first card
   local width = Plate.width()
   local rows, counts = self:summaryRows()
-  local auto = self.auto_count or 0
-  local count = counts.ready + auto
+  -- Books the matcher accepted are decided and on the list already: ready counts them.
+  local auto, count = self.auto_count or 0, counts.ready
   local sub = {}
   if counts.rated > 0 then
     table.insert(sub, T(_("%1 rated"), counts.rated))

@@ -72,7 +72,6 @@ local function fakeStore()
     return rows
   end
   function store:pendingCount() return #self:actionsInState("pending") end
-  function store:pendingSummary() return { flat_days = 0 } end
   function store:startRun() return 1 end
   function store:finishRun(id, result) self.runs[id] = result end
   return store
@@ -164,7 +163,7 @@ describe("Engine:run", function()
     assert.are.equal(100, api.calls[4][3].progress_pages)
     assert.is_nil(api.calls[4][3].finished_at)
     assert.are.equal("2026-11-02", api.calls[5][3].finished_at)
-    assert.are.same({ sent = 5, skipped = 0, failed = 0, flat = 0, interrupted = false, errors = {}, run_id = 1 }, result)
+    assert.are.same({ sent = 5, skipped = 0, failed = 0, interrupted = false, errors = {}, run_id = 1 }, result)
     assert.are.same({ done = 5, total = 5, title = "Book 1" }, progress[#progress])
     assert.are.equal(30, store.links[1].user_book_id)
     assert.are.equal("ok", store.runs[1])

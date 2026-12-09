@@ -87,7 +87,7 @@ function SyncProgress:run()
   self.live = FrameContainer:new { bordersize = 0, padding = 0, VerticalGroup:new { align = "left",
     self.head, self.bar, self.current } }
   self:switchTo(Page:new { title = _("Sending"), subtitle = _("Wi-Fi on"),
-    body = { self.live, Page.paragraph(_("Unsent records stay in the journal until the next sync."), width) },
+    body = { self.live, Page.paragraph(_("If the connection drops, nothing is lost: the rest goes next time."), width) },
     buttons = { { { id = "stop", text = _("Stop"), callback = function() self:stop() end } } },
     close_callback = function() self:stop() end })
   self.engine:run(function(progress) self:onProgress(progress) end, function(result) self:onDone(result) end)

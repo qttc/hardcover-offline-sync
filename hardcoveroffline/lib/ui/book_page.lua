@@ -165,20 +165,14 @@ function BookPage:choices(width)
   }, width)
 end
 
--- «9 records wait, 2 days without a new page. Last sent 27.11.»: only the parts that are not zero.
 function BookPage:footerLines()
-  local pending, parts, lines = self.pending, {}, {}
-  if pending.records > 0 then
-    table.insert(parts, _.plural(pending.records, "%1 record waits", "%1 records wait"))
+  local lines = {}
+  if self.pending.records > 0 then
+    table.insert(lines, _.plural(self.pending.records, "%1 record of this book is not sent yet.",
+      "%1 records of this book are not sent yet."))
   end
-  if pending.flat_days > 0 then
-    table.insert(parts, _.plural(pending.flat_days, "%1 day without a new page", "%1 days without a new page"))
-  end
-  if parts[1] then
-    table.insert(lines, table.concat(parts, ", ") .. ".")
-  end
-  if pending.last_sent then
-    table.insert(lines, T(_("Last sent %1."), _.date(pending.last_sent)))
+  if self.pending.last_sent then
+    table.insert(lines, T(_("Last sent %1."), _.date(self.pending.last_sent)))
   end
   return lines
 end
@@ -214,19 +208,28 @@ function BookPage:changed()
   end
 end
 
-local function historyItem(action)
+-- A read action carries the dates the user chose: the finish when there is one, otherwise the start.
+local function historyLabel(action, payload)
+  if action.type == "read" and (payload.finished_at or payload.started_at) then
+    return payload.finished_at and T(_("Finished · %1"), _.date(payload.finished_at))
+      or T(_("Started reading · %1"), _.date(payload.started_at))
+  end
   local ACTION_TYPE = { status = _("Status"), read = _("Reading dates"), day = _("Reading day"),
     rating = _("Rating"), quote = _("Quote"), note = _("Note") }
+  return (ACTION_TYPE[action.type] or action.type) .. " · " .. _.date(action.occurred_at)
+end
+
+-- A flat day (less than a page of the edition) is mentioned only here: the other screens keep silent about it.
+local function historyItem(action)
   local ACTION_STATE = { pending = _("waiting to send"), sending = _("sending"), sent = _("sent"),
-    failed = _("error"), skipped = _("already on Hardcover"), superseded = _("replaced"),
-    flat = _("no new page in this edition") }
+    failed = _("error, will retry on sync"), skipped = _("synced"), superseded = _("moved to another book"),
+    flat = _("goes with a new page") }
   local state = action.state == "skipped" and action.last_error == "flat" and "flat" or action.state
   local payload = action.payload or {}
   local detail = CardDraft.STATUS_NAME[payload.status_id] or payload.rating and _.number(payload.rating)
     or payload.pct and math.floor(payload.pct * 100 + 0.5) .. "%" or payload.entry
-  return { text = (ACTION_TYPE[action.type] or action.type) .. " · " .. _.date(action.occurred_at)
-    .. (detail and " · " .. detail or ""), mandatory = ACTION_STATE[state] or state,
-    callback = function() end }
+  return { text = historyLabel(action, payload) .. (detail and " · " .. detail or ""),
+    mandatory = ACTION_STATE[state] or state, callback = function() end }
 end
 
 function BookPage:showHistory()

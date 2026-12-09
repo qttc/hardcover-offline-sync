@@ -20,12 +20,15 @@ function Reminder.due(store, token, now)
   local pending = store:pendingSince()
   local days = tonumber(store:meta("reminder_days")) or Reminder.DEFAULT_DAYS
   if pending.records > 0 and (pending.finished or now - pending.oldest >= days * DAY) then
-    table.insert(lines, T(_("Hardcover: %1 waiting since %2. Turn on Wi-Fi and sync."),
+    table.insert(lines, T(_(
+      "Hardcover: %1 waiting since %2. Turn on Wi-Fi and tap «Sync now» in the Hardcover menu."),
       _.plural(pending.records, "%1 record", "%1 records"), _.date(pending.oldest)))
   end
   local expiry = token:signInExpiry(now)
   if expiry then
-    table.insert(lines, T(_("Hardcover sign-in expires %1: sync before then, or sign in again."), _.date(expiry)))
+    table.insert(lines, T(_(
+      "Hardcover sign-in ends %1. Sync before then, or you will have to sign in again. Records will not be lost."),
+      _.date(expiry)))
   end
   return lines[1] and table.concat(lines, "\n")
 end

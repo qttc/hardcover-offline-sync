@@ -70,4 +70,20 @@ function Ui.lastWith(field)
   end
 end
 
+-- Every text a widget tree was given, in order: what a screen says, whatever widget holds it.
+function Ui.texts(widget, found, seen)
+  found, seen = found or {}, seen or {}
+  if type(widget) ~= "table" or seen[widget] then
+    return found
+  end
+  seen[widget] = true
+  if type(rawget(widget, "text")) == "string" then
+    table.insert(found, widget.text)
+  end
+  for _, child in pairs(widget) do
+    Ui.texts(child, found, seen)
+  end
+  return found
+end
+
 return Ui

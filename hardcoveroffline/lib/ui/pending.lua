@@ -4,35 +4,40 @@ local T = require("ffi/util").template
 local _ = require("hardcoveroffline/lib/l10n")
 local Plate = require("hardcoveroffline/lib/ui/plate")
 
-local DAY = 24 * 3600
-
 -- «Waiting to send»: what the next sync sends, by book, without Wi-Fi. The sync result's list before it happens.
 local Pending = {}
 
--- «7 days, 28.11 – 06.12 · 2 without a new page»; nil for a book with only a status or a rating waiting.
+local function dateRange(first, last)
+  return (first == last or not last) and _.date(first) or T(_("from %1 to %2"), _.date(first), _.date(last))
+end
+
+-- «7 reading days, rating, status · from 28.11 to 06.12»: only what waits; nil when nothing of these does.
 local function bookDetail(book)
   local parts = {}
   if book.days > 0 then
-    table.insert(parts, _.plural(book.days, "%1 day", "%1 days") .. ", " .. Plate.dayRange(book.first_day, book.last_day))
+    table.insert(parts, _.plural(book.days, "%1 reading day", "%1 reading days"))
   end
-  if book.flat_days > 0 then
-    table.insert(parts, T(_("%1 without a new page"), book.flat_days))
+  if book.ratings > 0 then
+    table.insert(parts, _("rating"))
   end
-  return parts[1] and table.concat(parts, " · ")
+  if book.statuses > 0 then
+    table.insert(parts, _("status"))
+  end
+  if book.quotes > 0 then
+    table.insert(parts, _.plural(book.quotes, "quote", "quotes"))
+  end
+  local detail = parts[1] and table.concat(parts, ", ")
+  return detail and book.days > 0 and detail .. " · " .. dateRange(book.first_day, book.last_day) or detail
 end
 
 function Pending.head(summary)
-  local books = 0
-  for _i, book in ipairs(summary.books) do
-    books = books + (book.records > 0 and 1 or 0)
-  end
-  local since = summary.last_sync and math.floor((os.time() - summary.last_sync) / DAY) or 0
+  local books = #summary.books
   return {
     kicker = summary.last_sync and T(_("Hardcover · last sync %1"), _.date(summary.last_sync))
       or _("Hardcover · never synced"),
     headline = summary.records == 0 and _("Nothing waits")
       or _.plural(books, "%1 book", "%1 books") .. ", " .. _.plural(summary.records, "%1 record", "%1 records"),
-    sub = since > 0 and _.plural(since, "%1 day on the reader since then", "%1 days on the reader since then") or nil,
+    sub = summary.records > 0 and _("Everything is kept on the reader, nothing gets lost.") or nil,
   }
 end
 
@@ -49,10 +54,8 @@ function Pending.show(o)
     table.insert(body, Plate.rule(width))
     table.insert(body, Plate.rows(rows, width, { numbered = true }))
   end
-  local flat = summary.flat_days > 0 and { _.plural(summary.flat_days, "%1 day without a new page will not be sent.",
-    "%1 days without a new page will not be sent.") } or {}
   local page
-  page = Plate.page { title = _("Waiting to send"), body = body, footer = Plate.footer(flat, width),
+  page = Plate.page { title = _("Waiting to send"), body = body,
     buttons = { {
       { text = _("Close"), callback = function() page:onClose() end },
       { text = _("Sync now"), primary = true, callback = function()

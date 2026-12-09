@@ -5,6 +5,7 @@ local App = require("spec/e2e/support/app")
 local Fake = require("spec/e2e/support/fake_hardcover")
 local Fixtures = require("spec/e2e/support/fixtures")
 local Gen = require("spec/e2e/support/stats_gen")
+local Ui = require("spec/e2e/support/ui")
 
 local KoreaderSource = require("hardcoveroffline/lib/sources/koreader")
 local PageMapper = require("hardcoveroffline/lib/page_mapper")
@@ -24,6 +25,36 @@ local function samePageAfter(page)
   end
   expect.eq(editionPage(next_page), editionPage(page), "the fixture needs room inside one edition page")
   return next_page
+end
+
+local function flatDays()
+  local flat = {}
+  for _, day in ipairs(App.actions("skipped", "day")) do
+    if day.last_error == "flat" then
+      table.insert(flat, day)
+    end
+  end
+  return flat
+end
+
+-- Silence: a flat day shows on no screen but the book's history, which labels it.
+local function expectSilent(book_id, result)
+  local ui = Ui.load()
+  local screens = Ui.texts(ui.pending.show { store = Store, sync = function() end, open_book = function() end })
+  for _, line in ipairs(ui.book_page.footerLines({ pending = Store:bookPending(book_id) })) do
+    table.insert(screens, line)
+  end
+  for _, line in ipairs(result and require("hardcoveroffline/lib/ui/sync_result").footerLines(result) or {}) do
+    table.insert(screens, line)
+  end
+  expect.ok(#screens > 0, "the screens were read")
+  for _, text in ipairs(screens) do
+    expect.ok(not text:find("page", 1, true), "no screen mentions it: " .. text)
+  end
+  local list
+  package.loaded["hardcoveroffline/lib/ui/page"].list = function(o) list = o end
+  ui.book_page.showHistory({ actions = flatDays() })
+  expect.eq(list.items[1].mandatory, "goes with a new page", "the history labels it")
 end
 
 local function readOn(book, days_ago, page)
@@ -62,12 +93,10 @@ describe("Days without a new page", function()
       expect.eq(Store:pendingCount(), 0, "the menu count leaves it out")
       local summary = Store:pendingSummary()
       expect.eq(summary.records, 0, "the pending view agrees with the count")
-      expect.eq(summary.flat_days, 1, "and shows the flat day")
-      expect.eq(summary.books[1].book_id, book_id, "under its book")
+      expect.eq(#summary.books, 0, "and lists no book for it")
       expect.ok(summary.last_sync, "the last successful run")
-      local pending = Store:bookPending(book_id)
-      expect.eq(pending.flat_days, 1, "the book page shows it too")
-      expect.ok(pending.sent_days > 0, "next to the days that went out")
+      expect.eq(Store:bookPending(book_id).records, 0, "the book page counts nothing either")
+      expectSilent(book_id)
       expect.ok(App.sync(api).nothing, "the sync agrees: nothing to send")
 
       readOn(book, 2, last + 40)
@@ -79,21 +108,21 @@ describe("Days without a new page", function()
       expect.eq(Store:pendingSummary().records, Store:pendingCount(), "both counts agree")
       local result = App.sync(api)
       expect.eq(result.sent, 1, "and goes out")
-      expect.eq(result.flat, 0, "nothing flat in this run")
+      expect.eq(#flatDays(), 0, "nothing flat left")
     end)
 
-  it("are settled again before a run and reported with its result", function()
-    local book, api, _, last = syncedBook()
+  it("are settled again before a run and kept out of its result", function()
+    local book, api, book_id, last = syncedBook()
     local same = samePageAfter(last)
     readOn(book, 2, same)
     readOn(book, 1, same + 40)
 
     local result = App.sync(api)
 
-    expect.eq(result.flat, 1, "the flat day is reported")
     expect.eq(result.sent, 1, "the day with a new page goes out")
     expect.eq(result.skipped, 0, "nothing skipped online")
-    expect.eq(#App.actions("skipped", "day"), 1, "the flat day stays settled")
+    expect.eq(#flatDays(), 1, "the flat day stays settled")
+    expectSilent(book_id, result)
   end)
 
   it("left pending by an older version are settled by the next plan", function()
@@ -117,7 +146,7 @@ describe("Days without a new page", function()
 
     local result = App.sync(api)
 
-    expect.eq(result.flat, 0, "the last day is not flat: the day before it never goes out")
+    expect.eq(#flatDays(), 0, "the last day is not flat: the day before it never goes out")
     expect.eq(result.sent, 1, "the last day goes out")
     local reads = api:readsOf(101)
     expect.eq(reads[#reads].progress_pages, editionPage(last + 40), "with its page")

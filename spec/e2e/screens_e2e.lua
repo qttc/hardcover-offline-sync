@@ -64,7 +64,7 @@ describe("Menu", function()
     local items = menu:items()
     expect.same(texts(items), { "First sync · 2 books", "Waiting to send", "Needs attention (1)",
       "Current book: Synthetic Book 1", "Wizard", "Settings" })
-    expect.eq(items[2].mandatory, Store:pendingCount() .. " records", "the same count as the sync row")
+    expect.eq(items[2].mandatory, tostring(Store:pendingCount()), "just the count, the same as the sync row")
   end)
 
   it("signed out offers signing in and hides waiting to send; outside a book there is no current book", function()
@@ -93,6 +93,12 @@ describe("Menu", function()
     Store.run("DELETE FROM plan_item WHERE book_id = ?", Store:bookByMd5(book.md5).id)
     items = menu:items()
     expect.eq(items[1].mandatory, "1 new book", "read in KOReader, not yet in the wizard")
+    local book_id = Store:bookByMd5(book.md5).id
+    Store:upsertAction({ book_id = book_id, link_id = Store:activeLink(book_id).id, type = "rating", key = "rating",
+      payload = { rating = 4 }, occurred_at = os.time(), source = "user" })
+    items = menu:items()
+    expect.eq(items[1].mandatory, "1 to send · 1 new book", "what waits, then the new books")
+    expect.eq(items[2].mandatory, "1", "the waiting row: just the number")
     items[1].callback()
     expect.eq(started, true, "the sync opens the wizard for it")
   end)
@@ -112,6 +118,31 @@ describe("Wizard summary", function()
     local rows, counts = wizard:summaryRows()
     expect.eq(rows[1].sub:match("(%d+) records"), tostring(records))
     expect.eq(counts.records, records, "the headline counts the same")
+  end)
+end)
+
+describe("Book history", function()
+  it("names a read by its dates and says what each state means", function()
+    local BookPage = Ui.load().book_page
+    local year = os.date("%Y")
+    local list
+    package.loaded["hardcoveroffline/lib/ui/page"].list = function(o) list = o end
+    BookPage.showHistory({ actions = {
+      { type = "read", state = "pending", payload = { started_at = year .. "-01-10" } },
+      { type = "read", state = "sent", payload = { started_at = year .. "-01-10", finished_at = year .. "-02-03" } },
+      { type = "day", state = "skipped", last_error = "flat", payload = { pct = 0.4 }, occurred_at = os.time() },
+      { type = "status", state = "skipped", payload = { status_id = HARDCOVER.STATUS.READING } },
+      { type = "rating", state = "superseded", payload = { rating = 4 } },
+      { type = "rating", state = "failed", payload = { rating = 5 } },
+    } })
+    local texts, states = {}, {}
+    for i, item in ipairs(list.items) do
+      texts[i], states[i] = item.text, item.mandatory
+    end
+    expect.eq(texts[1], "Started reading · Jan 10", "a start date only")
+    expect.eq(texts[2], "Finished · Feb 3", "the finish wins over the start")
+    expect.same(states, { "waiting to send", "sent", "goes with a new page", "synced", "moved to another book",
+      "error, will retry on sync" })
   end)
 end)
 
@@ -135,7 +166,7 @@ describe("Book page", function()
       expect.eq(pct, 0.41)
       expect.eq(caption, "page 164 of 400", "the open page mapped onto the edition")
       expect.eq(sent_pct, nil, "no tick: nothing sent yet")
-      expect.same(page:footerLines(), { Store:bookPending(book_id).records .. " records wait." },
+      expect.same(page:footerLines(), { Store:bookPending(book_id).records .. " records of this book are not sent yet." },
         "no last sent line before a sync")
       note(string.format("book page data (store, statistics, pending view): %.1f ms here", ms))
       page.title = nil
@@ -188,7 +219,7 @@ describe("Reminder on book close", function()
     shown()
     local text = Ui.lastWith("text").text
     expect.ok(text:find("waiting since", 1, true), text)
-    expect.ok(text:find("Hardcover sign-in expires", 1, true), text)
+    expect.ok(text:find("Hardcover sign-in ends", 1, true), text)
     expect.eq(Reminder.due(Store, Token), nil, "once a day")
     expect.ok(Store:bookPending(book_id).records > 0)
   end)

@@ -42,7 +42,7 @@ function HardcoverMenu:items()
   local records = Token:get() and store:pendingCount()
   local items = { self:syncItem(records) }
   if records and records > 0 then
-    table.insert(items, { text = _("Waiting to send"), mandatory = _.plural(records, "%1 record", "%1 records"),
+    table.insert(items, { text = _("Waiting to send"), mandatory = tostring(records),
       callback = function() self:showPending() end })
   end
   local attention = #store:attention()
@@ -75,7 +75,7 @@ function HardcoverMenu:syncItem(records)
   end
   local counts = {}
   if records > 0 then
-    table.insert(counts, _.plural(records, "%1 record", "%1 records"))
+    table.insert(counts, T(_("%1 to send"), records))
   end
   if new_books > 0 then
     table.insert(counts, _.plural(new_books, "%1 new book", "%1 new books"))

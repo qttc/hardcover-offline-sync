@@ -66,7 +66,7 @@ describe("Run outcome and the result look", function()
     local next_row = Store:runOutcome(second.run_id)[1]
     expect.eq(next_row.pages_before, row.pages, "the tick: the page the first run sent")
     expect.eq(next_row.days, 1, "only the new day")
-    expect.eq(headline(resultPage(second)), "1 day delivered")
+    expect.eq(headline(resultPage(second)), "1 reading day sent")
   end)
 
   it("a few books: finished first, one row each, the list look", function()
@@ -109,9 +109,9 @@ describe("Run outcome and the result look", function()
     expect.ok(waiting > 0, "something waits")
     expect.eq(caseOf(result), "interrupted")
     local page = resultPage(result)
-    expect.eq(headline(page), result.sent .. " of " .. (result.sent + waiting) .. " records")
-    expect.eq(page.body[1][5].text, "the connection dropped, the rest waits on the reader")
-    expect.ok(page.body[#page.body][2][1].text:find(waiting .. " records that did not go out", 1, true), "note")
+    expect.eq(headline(page), "Sent " .. result.sent .. " of " .. (result.sent + waiting) .. " records")
+    expect.eq(page.body[1][5].text, "The connection dropped, the rest goes next time")
+    expect.ok(page.body[#page.body][2][1].text:find(waiting .. " records did not make it", 1, true), "note")
   end)
 
   -- Plate.rows gives one column per book: a span, then the line whose group holds the numeral and the title.
@@ -150,7 +150,7 @@ describe("Run outcome and the result look", function()
     end })
     expect.eq(result.failed, 1)
     local waiting = Store:pendingSummary().records
-    expect.eq(headline(resultPage(result)), result.sent .. " of " .. (result.sent + waiting + 1) .. " records")
+    expect.eq(headline(resultPage(result)), "Sent " .. result.sent .. " of " .. (result.sent + waiting + 1) .. " records")
   end)
 
   it("a volume group is one book of the run, under its last volume", function()
@@ -180,11 +180,10 @@ describe("Run outcome and the result look", function()
   it("the footer says only what is not zero", function()
     Ui.load()
     local SyncResult = require("hardcoveroffline/lib/ui/sync_result")
-    local quiet = { sent = 1, skipped = 0, failed = 0, flat = 0, errors = {} }
+    local quiet = { sent = 1, skipped = 0, failed = 0, errors = {} }
     expect.same(SyncResult.footerLines(quiet, false), {})
-    expect.same(SyncResult.footerLines({ sent = 1, skipped = 3, failed = 0, flat = 1, errors = {} }, true), {
-      "1 day without a new page was left out.", "3 records were already on Hardcover.",
-      "Wi-Fi was turned on for the sync and is off again." })
+    expect.same(SyncResult.footerLines({ sent = 1, skipped = 3, failed = 0, errors = {} }, true), {
+      "3 records were already on Hardcover, left as they are.", "Wi-Fi was on for the sync and is off again." })
     expect.eq(SyncResult.case(quiet, {}, 1), "interrupted", "a conflict for the user wins")
     expect.eq(SyncResult.case(quiet, {}, 0), "few", "nothing new went out")
   end)
@@ -206,6 +205,9 @@ describe("Bookplate screens build", function()
     local rows = page.body[3]
     expect.eq(#rows, 2)
     expect.eq(page.buttons[1][2].primary, true, "Sync now is the main button")
+    local texts = table.concat(Ui.texts(page), "\n")
+    expect.ok(texts:find("Everything is kept on the reader, nothing gets lost.", 1, true), "the sub-line")
+    expect.ok(texts:find("%d+ reading days, status · from .+ to "), "what waits per book: " .. texts)
 
     Env.reset()
     local empty = Ui.load().pending.show { store = Store, open_book = noop, sync = noop }
@@ -251,5 +253,19 @@ describe("Bookplate screens build", function()
     expect.eq(headline(summary), "2 books, " .. Store:pendingCount() .. " records")
     local rows = summary.body[3]
     expect.eq(#rows, 2, "one row per book")
+
+    -- The matcher's accepted books are on the list, decided: auto_count must not count them twice.
+    local skipped = Store:planItem(wizard.books[1].id)
+    skipped.state = "skipped"
+    Store:savePlanItem(skipped)
+    wizard.auto_count = 1
+    wizard:showSummary()
+    summary = Ui.shown[#Ui.shown]
+    expect.ok(headline(summary):find("^1 book, "), headline(summary))
+    expect.eq(summary.buttons[1][2].text, "Send 1 book", "the button counts the same books")
+    expect.eq(wizard:summaryRows()[1].value, "skipped")
+    skipped.state = "in_sync"
+    Store:savePlanItem(skipped)
+    expect.eq(wizard:summaryRows()[1].value, "same on Hardcover")
   end)
 end)
