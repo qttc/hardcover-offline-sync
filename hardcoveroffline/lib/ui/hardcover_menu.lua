@@ -41,7 +41,7 @@ function HardcoverMenu:items()
   local store = self:store()
   local records = Token:get() and store:pendingCount()
   local items = { self:syncItem(records) }
-  if records then
+  if records and records > 0 then
     table.insert(items, { text = _("Waiting to send"), mandatory = _.plural(records, "%1 record", "%1 records"),
       callback = function() self:showPending() end })
   end
@@ -69,8 +69,28 @@ function HardcoverMenu:syncItem(records)
     return { text = T(_("First sync · %1"), _.plural(books, "%1 book", "%1 books")),
       callback = function() self.plugin:startSync() end }
   end
-  return { text = _("Sync now"), mandatory = _.plural(records, "%1 record", "%1 records"),
+  local new_books = require("hardcoveroffline/lib/sources/koreader"):newBookCount()
+  if records == 0 and new_books == 0 then
+    return self:allSentItem()
+  end
+  local counts = {}
+  if records > 0 then
+    table.insert(counts, _.plural(records, "%1 record", "%1 records"))
+  end
+  if new_books > 0 then
+    table.insert(counts, _.plural(new_books, "%1 new book", "%1 new books"))
+  end
+  return { text = _("Sync now"), mandatory = table.concat(counts, " · "),
     callback = function() self.plugin:startSync() end }
+end
+
+-- Nothing to send and no new book: a tap answers right away, without turning Wi-Fi on for nothing.
+function HardcoverMenu:allSentItem()
+  local last_sync = self:store():lastSync()
+  return { text = _("Sync now"), mandatory = last_sync and T(_("all sent %1"), _.date(last_sync)), keep_menu_open = true,
+    callback = function()
+      UIManager:show(InfoMessage:new { text = _("Nothing to send: everything is already on Hardcover.") })
+    end }
 end
 
 function HardcoverMenu:currentBookId()

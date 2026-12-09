@@ -287,4 +287,7 @@ return {
     few = "%1 дня без новой страницы не отправлены.", many = "%1 дней без новой страницы не отправлены." },
   ["%1 record was already on Hardcover."] = { one = "%1 запись уже была на Hardcover.",
     few = "%1 записи уже были на Hardcover.", many = "%1 записей уже были на Hardcover." },
+  -- menu: all sent, new books
+  ["%1 new book"] = { one = "%1 новая книга", few = "%1 новые книги", many = "%1 новых книг" },
+  ["all sent %1"] = "всё отправлено %1",
 }

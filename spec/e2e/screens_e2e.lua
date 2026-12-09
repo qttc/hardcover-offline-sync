@@ -72,6 +72,30 @@ describe("Menu", function()
     local items = Ui.load().menu:new { settings = settingsWith({}), plugin = {}, ui = {} }:items()
     expect.same(texts(items), { "Sign in to Hardcover", "Wizard", "Settings" })
   end)
+
+  -- Device find 09.12: «Sync now» turned Wi-Fi on to say nothing waits, and «Waiting to send» opened an empty screen.
+  it("with everything sent says so and answers without Wi-Fi; a new book read since counts", function()
+    local book = Fixtures.book(1)
+    App.device({ book })
+    local api = Fake:new(Fixtures.catalog({ book }))
+    App.wizard(api, Fixtures.confirmAll)
+    App.sync(api)
+    local started = false
+    local menu = Ui.load().menu:new { settings = settingsWith({ token = "t" }),
+      plugin = { startSync = function() started = true end }, ui = {} }
+    local items = menu:items()
+    expect.same(texts(items), { "Sync now", "Wizard", "Settings" }, "no waiting row at 0")
+    expect.ok(items[1].mandatory:find("^all sent "), items[1].mandatory)
+    items[1].callback()
+    expect.eq(started, false, "no sync, no Wi-Fi")
+
+    -- The wizard has not seen the book yet: no plan item, as for a book first opened after the sync.
+    Store.run("DELETE FROM plan_item WHERE book_id = ?", Store:bookByMd5(book.md5).id)
+    items = menu:items()
+    expect.eq(items[1].mandatory, "1 new book", "read in KOReader, not yet in the wizard")
+    items[1].callback()
+    expect.eq(started, true, "the sync opens the wizard for it")
+  end)
 end)
 
 describe("Wizard summary", function()

@@ -50,6 +50,18 @@ local function storeBook(row, sidecar)
   return book
 end
 
+-- Books read in KOReader that the wizard has not seen yet, counted offline for the menu: their days reach the
+-- journal only after the wizard links them, so the record count alone would say nothing waits.
+function KoreaderSource:newBookCount()
+  local settled, count = Store:settledMd5s(), 0
+  for _, row in ipairs(StatisticsDb:books()) do
+    if not settled[row.md5] and not isKoreaderDoc(row.title) then
+      count = count + 1
+    end
+  end
+  return count
+end
+
 function KoreaderSource:scanBooks()
   local sidecars = sidecarsByMd5()
   local books = {}

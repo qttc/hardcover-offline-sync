@@ -260,6 +260,18 @@ function Plan:attention()
   ]]):format(ATTENTION_STATES))
 end
 
+-- md5 of every book the wizard is done with: decided, in sync with the shelf or skipped.
+function Plan:settledMd5s()
+  local settled = {}
+  for _, row in ipairs(self.queryRows(([[
+    SELECT book.md5 FROM book JOIN plan_item ON plan_item.book_id = book.id
+    WHERE book.md5 IS NOT NULL AND plan_item.state NOT IN (%s)
+  ]]):format(REVIEW_STATES))) do
+    settled[row.md5] = true
+  end
+  return settled
+end
+
 -- Books the wizard still has to show, most recently opened first.
 -- all: every book with a plan item, for «Wizard» opened from the menu to go over the books again.
 function Plan:reviewItems(all)
