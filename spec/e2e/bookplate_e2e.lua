@@ -114,6 +114,69 @@ describe("Run outcome and the result look", function()
     expect.ok(page.body[#page.body][2][1].text:find(waiting .. " records that did not go out", 1, true), "note")
   end)
 
+  -- Plate.rows gives one column per book: a span, then the line whose group holds the numeral and the title.
+  local function rowTitles(page)
+    local titles = {}
+    for _, row in ipairs(page.body[3]) do
+      table.insert(titles, row[2][1][2].text)
+    end
+    return titles
+  end
+
+  it("an interrupted run names a partly sent book once, with its count", function()
+    local books = { Fixtures.book(1), Fixtures.book(2) }
+    local result = syncBooks(books, { failures = { [6] = "offline", [7] = "offline", [8] = "offline" } })
+    local partly
+    for _, book in ipairs(Store:pendingSummary().books) do
+      for _, sent in ipairs(Store:runOutcome(result.run_id)) do
+        partly = partly or book.records > 0 and sent.sent > 0 and sent.book_id == book.book_id
+      end
+    end
+    expect.ok(partly, "a book with records both sent and waiting")
+    local seen = {}
+    for _, title in ipairs(rowTitles(resultPage(result))) do
+      expect.eq(seen[title], nil, title .. " listed twice")
+      seen[title] = true
+    end
+  end)
+
+  it("a record Hardcover refused counts in the headline's total", function()
+    local refused = false
+    local result = syncBooks({ Fixtures.book(1) }, { failures = function(_, method)
+      if method == "updateRead" and not refused then
+        refused = true
+        return "api"
+      end
+    end })
+    expect.eq(result.failed, 1)
+    local waiting = Store:pendingSummary().records
+    expect.eq(headline(resultPage(result)), result.sent .. " of " .. (result.sent + waiting + 1) .. " records")
+  end)
+
+  it("a volume group is one book of the run, under its last volume", function()
+    local vol1 = Fixtures.book(1, { span = 6, end_days_ago = 6, pages = 1710, gap = 1000, edition_pages = 1216 })
+    local vol2 = Fixtures.book(2, { span = 6, end_days_ago = 1, pages = 1622, gap = 1000 })
+    App.device({ vol1, vol2 })
+    local api = Fake:new(Fixtures.catalog({ vol1 }))
+    local services = App.services(api)
+    services.planner:build()
+    local id1, id2 = Store:bookByMd5(vol1.md5).id, Store:bookByMd5(vol2.md5).id
+    for i, vol in ipairs({ vol1, vol2 }) do
+      services.planner:decide(i == 1 and id1 or id2, { status = HARDCOVER.STATUS.FINISHED,
+        started_at = vol.expected.first_at, finished_at = vol.expected.last_at,
+        link = { hc_book_id = 101, hc_edition_id = i == 1 and 501 or nil, edition_pages = i == 1 and 1216 or nil,
+          method = "manual", confirmed = true, volume_of = i == 2 and id1 or nil } })
+    end
+    local result = App.sync(api)
+    local outcome = Store:runOutcome(result.run_id)
+    expect.eq(#outcome, 1, "one book, as in waiting to send")
+    expect.eq(outcome[1].book_id, id2, "the lead")
+    expect.eq(outcome[1].sent, result.sent, "the records of both volumes")
+    expect.eq(outcome[1].days, 11, "one day per calendar day")
+    expect.eq(outcome[1].status_id, HARDCOVER.STATUS.FINISHED)
+    expect.eq(caseOf(result), "single")
+  end)
+
   it("the footer says only what is not zero", function()
     Ui.load()
     local SyncResult = require("hardcoveroffline/lib/ui/sync_result")
@@ -148,6 +211,24 @@ describe("Bookplate screens build", function()
     local empty = Ui.load().pending.show { store = Store, open_book = noop, sync = noop }
     expect.eq(headline(empty), "Nothing waits")
     expect.eq(rawget(empty, "footer"), nil, "no flat days, no footer")
+  end)
+
+  it("the numerals go past 89", function()
+    Ui.load()
+    local Plate = require("hardcoveroffline/lib/ui/plate")
+    expect.eq(Plate.roman(46), "xlvi.")
+    expect.eq(Plate.roman(90), "xc.")
+    expect.eq(Plate.roman(149), "cxlix.")
+  end)
+
+  -- A TextBoxWidget paints its whole width: two of the full width in one place leave only the second on screen.
+  it("book page: the page caption and the share stand side by side", function()
+    local BookPage = Ui.load().book_page
+    local bar = BookPage.progressBar({ progress = function() return 0.38, nil, "page 187 of 497" end }, 900)
+    local line = bar[#bar]
+    expect.eq(line[1].text, "page 187 of 497")
+    expect.eq(line[2].text, "38%")
+    expect.eq(line[1].width + line[2].width, 900, "no overlap")
   end)
 
   it("wizard start and summary: tally, found rows without zeros, summary rows back to the card", function()
