@@ -238,7 +238,14 @@ function HardcoverApp:onSuspend()
   end
 end
 
+-- The book page keeps the open book's cover until the book closes; its module is loaded only once it was opened.
+local function freeCover()
+  local book_page = package.loaded["hardcoveroffline/lib/ui/book_page"]
+  return book_page and book_page.freeCover()
+end
+
 function HardcoverApp:onCloseDocument()
+  freeCover()
   self:recordDays("close")
   self:remind()
 end
@@ -302,6 +309,7 @@ function HardcoverApp:registerHighlight()
 end
 
 function HardcoverApp:onCloseWidget()
+  freeCover()
   self:stopEngine()
   self.engine = nil
   -- finalizes the prepared statements; the next user (file manager instance) reopens lazily

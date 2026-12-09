@@ -6,6 +6,7 @@ local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
 local ImageWidget = require("ui/widget/imagewidget")
 local Notification = require("ui/widget/notification")
+local RenderImage = require("ui/renderimage")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local T = require("ffi/util").template
@@ -89,13 +90,43 @@ function BookPage:build()
   Page.init(self)
 end
 
+-- The open book's cover scaled to the page, false when there is none: kept until the book closes, so the page opens
+-- again without the cover lookup, the decoding and the scaling. Only freeCover frees it, the image widget never does.
+local cover_cache = {}
+
+function BookPage.freeCover()
+  if cover_cache.bb then
+    cover_cache.bb:free()
+  end
+  cover_cache = {}
+end
+
 -- The cover Project: Title or the cover browser cached; their module is there only with that plugin enabled.
--- Nothing is extracted or fetched: without a cached cover the title stands in a frame.
-local function cover(file, title, w, h)
+-- Nothing is extracted or fetched. Scaled to fit as ImageWidget's scale_factor 0 would, the original freed.
+local function scaledCover(file, w, h)
   local found, BookInfoManager = pcall(require, "bookinfomanager")
-  local ok, info = found and pcall(BookInfoManager.getBookInfo, BookInfoManager, file, true)
-  if ok and info and info.cover_bb then
-    return ImageWidget:new { image = info.cover_bb, width = w, height = h, scale_factor = 0 }, true
+  if not found then
+    return false
+  end
+  local ok, info = pcall(BookInfoManager.getBookInfo, BookInfoManager, file, true)
+  local bb = ok and info and info.cover_bb
+  if not bb then
+    return false
+  end
+  local scale = math.min(w / bb:getWidth(), h / bb:getHeight())
+  return RenderImage:scaleBlitBuffer(bb, math.floor(bb:getWidth() * scale), math.floor(bb:getHeight() * scale), true)
+end
+
+-- Without a cached cover the title stands in a frame.
+local function cover(file, title, w, h)
+  local key = file .. ":" .. w .. "x" .. h
+  if cover_cache.key ~= key then
+    BookPage.freeCover()
+    cover_cache = { key = key, bb = scaledCover(file, w, h) }
+  end
+  if cover_cache.bb then
+    return ImageWidget:new { image = cover_cache.bb, image_disposable = false, width = w, height = h,
+      scale_factor = 1 }, true
   end
   local border, padding = Plate.scaled(1), Plate.scaled(6)
   local inner = Geom:new { w = w - 2 * (border + padding), h = h - 2 * (border + padding) }

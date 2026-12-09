@@ -200,6 +200,77 @@ describe("Book page", function()
   end)
 end)
 
+-- A fake cover cache: counts lookups, hands out buffers that count their own frees.
+local function coverCache(has_cover)
+  local cache = { lookups = 0, buffers = {} }
+  local function buffer(w, h)
+    local bb = { frees = 0, getWidth = function() return w end, getHeight = function() return h end }
+    bb.free = function() bb.frees = bb.frees + 1 end
+    table.insert(cache.buffers, bb)
+    return bb
+  end
+  cache.getBookInfo = function()
+    cache.lookups = cache.lookups + 1
+    return has_cover and { cover_bb = buffer(500, 900) } or {}
+  end
+  package.loaded["ui/renderimage"].scaleBlitBuffer = function(_, bb, w, h, free_orig)
+    if free_orig then
+      bb:free()
+    end
+    return buffer(w, h)
+  end
+  return cache
+end
+
+describe("Book page cover", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  local function openTwice(has_cover)
+    local book, book_id = decidedBook()
+    local ui, settings = readerUi(book), settingsWith({ token = "t" })
+    local BookPage = Ui.load().book_page
+    BookPage.freeCover() -- another test's book left its cover behind
+    local cache = coverCache(has_cover)
+    package.loaded["bookinfomanager"] = cache
+    local pages = {}
+    for i = 1, 2 do
+      pages[i] = setmetatable({ store = Store, book_id = book_id, ui = ui, settings = settings, plugin = {},
+        hardcover = {} }, { __index = BookPage })
+      pages[i]:init()
+    end
+    package.loaded["bookinfomanager"] = nil
+    local app = Ui.app(App.services())
+    app.settings, app.ui = settings, ui
+    return pages, cache, app
+  end
+
+  it("is looked up, decoded and scaled once per open book; the cache frees it once, on close", function()
+    local pages, cache, app = openTwice(true)
+    expect.eq(cache.lookups, 1, "one lookup for two opens")
+    local original, scaled = cache.buffers[1], cache.buffers[2]
+    expect.eq(#cache.buffers, 2, "one decode, one scale")
+    expect.eq(original.frees, 1, "the decoded cover is freed after scaling")
+    local image = pages[2].body[1][1]
+    expect.eq(image.image, scaled, "the second open shows the kept cover")
+    expect.eq(image.image_disposable, false, "the widget does not free what the cache owns")
+    expect.same({ scaled:getWidth(), scaled:getHeight() }, { 166, 300 }, "fit into the cover box, ratio kept")
+    expect.eq(App.journal("book_page").cover, "true")
+    app:onCloseDocument()
+    require("hardcoveroffline/lib/ui/book_page").freeCover() -- onCloseWidget of the plugin, after the close
+    expect.eq(scaled.frees, 1, "freed exactly once")
+    expect.eq(original.frees, 1)
+  end)
+
+  it("remembers that the book has no cover", function()
+    local pages, cache = openTwice(false)
+    expect.eq(cache.lookups, 1, "no second lookup")
+    expect.eq(rawget(pages[2], "has_cover"), nil, "the title frame")
+    require("hardcoveroffline/lib/ui/book_page").freeCover()
+  end)
+end)
+
 -- The book page reads past days from the journal and only the rest from statistics: the figures must not move.
 describe("Book page figures", function()
   local KoreaderSource = require("hardcoveroffline/lib/sources/koreader")
