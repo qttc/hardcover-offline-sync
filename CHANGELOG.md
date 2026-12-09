@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-09
+
 ### Changed
 
 - The sync result, the current book, waiting to send and the wizard's start and summary take a bookplate look: spaced capitals over a serif headline with figures, a diamond rule, numbered rows, a quiet italic footer. Menus, choosers, the book card and the sending screen stay as they were.
