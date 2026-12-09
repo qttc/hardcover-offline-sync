@@ -10,8 +10,7 @@ local Log = require("hardcoveroffline/lib/debug_log")
 local BookCard = require("hardcoveroffline/lib/ui/book_card")
 local CardDraft = require("hardcoveroffline/lib/ui/card_draft")
 local CardValues = require("hardcoveroffline/lib/ui/card_values")
-local Page = require("hardcoveroffline/lib/ui/page")
-local SettingRow = require("hardcoveroffline/lib/ui/setting_row")
+local Plate = require("hardcoveroffline/lib/ui/plate")
 local SyncProgress = require("hardcoveroffline/lib/ui/sync_progress")
 
 local STATUS = HARDCOVER.STATUS
@@ -140,26 +139,34 @@ function Wizard:startCounts()
 end
 
 function Wizard:showStart()
-  local width, counts = Page.contentWidth(), self:startCounts()
+  local width, counts = Plate.width(), self:startCounts()
   local function count(t, key) return t[key] or 0 end
-  local body = {
-    Page.paragraph(T(_("%1 with reading history in KOReader"), _.plural(#self.books, "%1 book", "%1 books")),
-      width, "tfont", true),
-    Page.paragraph(_("We'll go through each one: match on Hardcover, status, dates, rating. At the end everything goes out in one batch."), width),
-    Page.paragraph(T(_("Read: %1\nAbandoned: %2\nReading now: %3"), count(counts.status, STATUS.FINISHED),
-      count(counts.status, STATUS.DNF), count(counts.status, STATUS.READING)), width, "cfont"),
-    Page.paragraph(T(_("ISBN match: %1\nLinked in the old plugin – check: %2\nBy title – needs confirming: %3\nNo match: %4"),
-      count(counts.method, "isbn"), count(counts.method, "legacy"), count(counts.method, "title"),
-      count(counts.method, "none")), width, "cfont"),
-    Page.paragraph(T(_("Accepted by ISBN without questions: %1. The wizard skips books that are already in the same state on Hardcover."),
-      self.auto_count or 0), width),
-  }
-  self:switchTo(Page:new { title = self.first_run and _("First sync") or _("New books"), subtitle = "Hardcover",
-    body = body,
+  local found = {}
+  for _i, method in ipairs { { "isbn", _("by ISBN") }, { "legacy", _("linked in the old plugin, check") },
+    { "title", _("by title, needs confirming") }, { "none", _("no match") } } do
+    if count(counts.method, method[1]) > 0 then
+      table.insert(found, { title = method[2], value = tostring(counts.method[method[1]]), plain = true })
+    end
+  end
+  local footer = { _("Books already the same on Hardcover are skipped.") }
+  if (self.auto_count or 0) > 0 then
+    table.insert(footer, 1, _.plural(self.auto_count, "%1 book matched by ISBN goes without questions.",
+      "%1 books matched by ISBN go without questions."))
+  end
+  self:switchTo(Plate.page { title = self.first_run and _("First sync") or _("New books"),
+    body = { Plate.head({ kicker = "Hardcover · " .. (self.first_run and _("first sync") or _("new books")),
+      headline = _.plural(#self.books, "%1 book with reading history", "%1 books with reading history"),
+      sub = _("one screen per book, then everything goes out at once") }, width),
+      Plate.rule(width),
+      Plate.tally({ { count(counts.status, STATUS.FINISHED), _("read") }, { count(counts.status, STATUS.DNF),
+        _("abandoned") }, { count(counts.status, STATUS.READING), _("reading") } }, width),
+      Plate.group(_("Found on Hardcover"), nil, width),
+      Plate.rows(found, width, { tight = true }) },
+    footer = Plate.footer(footer, width),
     close_callback = function() self:close() end,
     buttons = { {
       { text = _("Later"), callback = function() self:close() end },
-      { text = _("Start"), callback = function() self:showCard(1) end },
+      { text = _("Start"), primary = true, callback = function() self:showCard(1) end },
     } } })
 end
 
@@ -190,36 +197,48 @@ function Wizard:showCard(i)
     end })
 end
 
-function Wizard:summaryRows(width)
-  local rows, ready, rated, records = {}, 0, 0, {}
+function Wizard:summaryRows()
+  local rows, ready, rated, records, total = {}, 0, 0, {}, 0
   for _i, pending in ipairs(self.store:pendingSummary().books) do
     records[pending.book_id] = pending.records
+    total = total + pending.records
   end
   for i, book in ipairs(self.books) do
     local draft = CardDraft.load(self.store, book)
     local decided = draft.item.state == "decided"
     ready = ready + (decided and 1 or 0)
     rated = rated + (decided and draft.rating and 1 or 0)
-    table.insert(rows, SettingRow:new { width = width, label = book.title or _("Untitled"), bold = true,
-      detail = CardValues.summaryLine(draft, records[book.id]), mark = "chooser",
+    local value, sub = CardValues.summaryLine(draft, records[book.id])
+    table.insert(rows, { title = book.title or _("Untitled"), value = value, sub = sub,
       callback = function() self:showCard(i) end })
   end
-  return rows, ready, rated
+  return rows, { ready = ready, rated = rated, records = total }
 end
 
 -- «Send» is the pinned primary button: as the first list row it was not recognised as an action.
 function Wizard:showSummary()
   Log.event("wizard", { step = "summary" })
   self.store:meta(CURSOR, "") -- the review reached its end: the next one starts from the first card
-  local rows, ready, rated = self:summaryRows(Page.fullWidth())
+  local width = Plate.width()
+  local rows, counts = self:summaryRows()
   local auto = self.auto_count or 0
-  local count = ready + auto
-  self:switchTo(Page:new { title = _("Summary"), title_align = "left", padding = 0, spacing = 0, body = rows,
-    subtitle = T(_("Books %1 of %2 · ratings %3 · by ISBN without questions %4"), ready, #self.books, rated, auto),
+  local count = counts.ready + auto
+  local sub = {}
+  if counts.rated > 0 then
+    table.insert(sub, T(_("%1 rated"), counts.rated))
+  end
+  if auto > 0 then
+    table.insert(sub, T(_("%1 by ISBN without questions"), auto))
+  end
+  self:switchTo(Plate.page { title = _("Summary"),
+    body = { Plate.head({ kicker = "Hardcover · " .. _("ready to send"), headline = _.plural(count, "%1 book", "%1 books")
+      .. ", " .. _.plural(counts.records, "%1 record", "%1 records"), sub = sub[1] and table.concat(sub, " · ") },
+      width), Plate.rule(width), Plate.rows(rows, width, { numbered = true, tight = true }) },
+    footer = Plate.footer({ _("A tap on a book opens its card.") }, width),
     close_callback = function() self:close() end,
     buttons = { {
       { text = _("Back"), callback = function() self:showCard(#self.books) end },
-      { text = T(_("Send %1"), _.plural(count, "%1 book", "%1 books")), enabled = count > 0,
+      { text = T(_("Send %1"), _.plural(count, "%1 book", "%1 books")), enabled = count > 0, primary = true,
         callback = function() self:send() end },
     } } })
 end

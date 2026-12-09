@@ -85,7 +85,9 @@ describe("Wizard summary", function()
     wizard.books = { Store:book(book_id) }
     local records = Store:bookPending(book_id).records
     expect.ok(records > 1, "status, dates and days wait")
-    expect.eq(wizard:summaryRows(600)[1].detail:match("(%d+) records$"), tostring(records))
+    local rows, counts = wizard:summaryRows()
+    expect.eq(rows[1].sub:match("(%d+) records"), tostring(records))
+    expect.eq(counts.records, records, "the headline counts the same")
   end)
 end)
 
@@ -94,7 +96,7 @@ describe("Book page", function()
     Env.reset()
   end)
 
-  it("shows the journal's status, edition pages, reading time and what waits; a status saves via the journal",
+  it("shows the journal's status, edition pages and what waits; builds the page; a status saves via the journal",
     function()
       local book, book_id = decidedBook()
       local ui = readerUi(book)
@@ -105,12 +107,17 @@ describe("Book page", function()
         { __index = BookPage })
       local ms = Env.timed(function() page:load() end)
       expect.eq(page.status, HARDCOVER.STATUS.FINISHED, "the wizard's decision")
-      expect.eq(page:progress(), "41% · p. 164 of 400", "the open page mapped onto the edition")
-      local reading, hardcover = page:readingFacts(), page:hardcoverFacts()
-      expect.ok(reading[3][2]:match("^%d+ h %d+ min$") or reading[3][2]:match("^%d+ min$"), reading[3][2])
-      expect.eq(hardcover[1][2], Store:bookPending(book_id).records .. " records")
-      expect.eq(hardcover[#hardcover][2], "–", "nothing sent yet")
+      local pct, sent_pct, caption = page:progress()
+      expect.eq(pct, 0.41)
+      expect.eq(caption, "page 164 of 400", "the open page mapped onto the edition")
+      expect.eq(sent_pct, nil, "no tick: nothing sent yet")
+      expect.same(page:footerLines(), { Store:bookPending(book_id).records .. " records wait." },
+        "no last sent line before a sync")
       note(string.format("book page data (store, statistics, pending view): %.1f ms here", ms))
+      page.title = nil
+      page:init()
+      expect.eq(page.title, "Current book", "the page builds")
+      expect.eq(page.buttons[1][2].primary, true, "Sync now is the main button")
 
       page.hardcover:recordStatus(ui.document.file, HARDCOVER.STATUS.DNF, "user")
       page:load()

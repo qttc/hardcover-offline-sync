@@ -4,7 +4,6 @@ local FrameContainer = require("ui/widget/container/framecontainer")
 local InfoMessage = require("ui/widget/infomessage")
 local ProgressWidget = require("ui/widget/progresswidget")
 local Device = require("device")
-local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
 local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
@@ -14,6 +13,7 @@ local T = require("ffi/util").template
 local AutoWifi = require("hardcoveroffline/lib/auto_wifi")
 local _ = require("hardcoveroffline/lib/l10n")
 local Page = require("hardcoveroffline/lib/ui/page")
+local SyncResult = require("hardcoveroffline/lib/ui/sync_result")
 
 local Screen = Device.screen
 
@@ -116,54 +116,15 @@ function SyncProgress:stop()
   self.engine:stop()
 end
 
--- Only the lines that say something: a count of 0 is left out.
-local function resultText(result, wifi_off)
-  local lines = { T(_("Sent: %1"), result.sent or 0) }
-  if (result.skipped or 0) > 0 then
-    table.insert(lines, T(_("Skipped, already the same or newer on Hardcover: %1"), result.skipped))
-  end
-  if (result.failed or 0) > 0 then
-    table.insert(lines, T(_("Not sent, will go next time: %1"), result.failed))
-  end
-  if (result.flat or 0) > 0 then
-    table.insert(lines, _.plural(result.flat, "%1 day without a new page", "%1 days without a new page"))
-  end
-  if result.interrupted then
-    table.insert(lines, _("Sending stopped, the rest goes with the next sync."))
-  end
-  if wifi_off then
-    table.insert(lines, _("Wi-Fi was turned on for the sync and is off again."))
-  end
-  return table.concat(lines, "\n")
-end
-
-local function resultBody(result, width, wifi_off)
-  local body = { Page.paragraph(resultText(result, wifi_off), width, "cfont") }
-  local lines = {}
-  for _i, err in ipairs(result.errors or {}) do
-    table.insert(lines, err.title .. ": " .. err.message)
-  end
-  if #lines > 0 then
-    table.insert(body, TextBoxWidget:new { text = table.concat(lines, "\n"), width = width,
-      face = Font:getFace("smallinfofont"), height = math.floor(Screen:getHeight() / 2),
-      height_overflow_show_ellipsis = true })
-  end
-  return body
-end
-
 function SyncProgress:onDone(result)
   local wifi_off = AutoWifi.release()
-  local attention = #self.store:attention()
-  local row = { { text = _("Close"), callback = function() self:close() end } }
-  if attention > 0 then
-    table.insert(row, { text = T(_("Needs attention (%1)"), attention), callback = function()
+  self:switchTo(SyncResult.page { store = self.store, result = result, wifi_off = wifi_off, stopped = self.stopping,
+    on_close = function() self:close() end,
+    on_attention = function()
       self:close()
       require("hardcoveroffline/lib/ui/attention"):new { store = self.store, matcher = self.matcher,
         planner = self.planner, engine = self.engine }:show()
     end })
-  end
-  self:switchTo(Page:new { title = _("Sync"), subtitle = _.date(os.time()) .. ", " .. os.date("%H:%M"),
-    buttons = { row }, close_callback = function() self:close() end, body = resultBody(result, Page.contentWidth(), wifi_off) })
 end
 
 function SyncProgress:close()

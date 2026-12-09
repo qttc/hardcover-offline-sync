@@ -1,15 +1,12 @@
-local Blitbuffer = require("ffi/blitbuffer")
+local CenterContainer = require("ui/widget/container/centercontainer")
 local ConfirmBox = require("ui/widget/confirmbox")
-local Font = require("ui/font")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
 local ImageWidget = require("ui/widget/imagewidget")
-local LineWidget = require("ui/widget/linewidget")
 local Notification = require("ui/widget/notification")
-local Size = require("ui/size")
-local TextBoxWidget = require("ui/widget/textboxwidget")
+local OverlapGroup = require("ui/widget/overlapgroup")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local time = require("ui/time")
@@ -24,13 +21,11 @@ local CardChoosers = require("hardcoveroffline/lib/ui/card_choosers")
 local CardDraft = require("hardcoveroffline/lib/ui/card_draft")
 local CardValues = require("hardcoveroffline/lib/ui/card_values")
 local Page = require("hardcoveroffline/lib/ui/page")
-local SettingRow = require("hardcoveroffline/lib/ui/setting_row")
-
-local paragraph = Page.paragraph
+local Plate = require("hardcoveroffline/lib/ui/plate")
 
 -- The open book on one screen: what it is, how it is read, what waits to go to Hardcover. Status and rating open
 -- the wizard card's choosers and save like the menu did; the Hardcover book opens the card itself.
-local BookPage = Page:extend { padding = 0, spacing = 0, title_align = "left" }
+local BookPage = Page:extend {}
 
 -- A status or rating set after the card lives in the journal; before a link, in the plan item the draft reads.
 -- A replaced link keeps its actions as superseded, and one of them may be dated later than the active link's.
@@ -62,14 +57,14 @@ end
 function BookPage:init()
   local started = time.now()
   self:load()
-  local width = Page.fullWidth()
-  self.title = _("Current book")
-  self.body = { self:header(width),
-    LineWidget:new { dimen = Geom:new { w = width, h = Size.line.thick }, background = Blitbuffer.COLOR_BLACK } }
-  self:addRows(width)
+  local width = Plate.width()
+  self.title, self.padding, self.spacing = _("Current book"), Plate.margin(), 0
+  self.body = { self:header(width), self:progressBar(width), self:facts(width), Plate.rule(width),
+    self:choices(width) }
+  self.footer = Plate.footer(self:footerLines(), width)
   self.buttons = { {
     { text = _("History"), callback = function() self:showHistory() end },
-    { text = _("Sync now"), callback = function()
+    { text = _("Sync now"), primary = true, callback = function()
       UIManager:close(self, "full")
       self.plugin:startSync()
     end },
@@ -86,37 +81,61 @@ local function cover(file, title, w, h)
   if ok and info and info.cover_bb then
     return ImageWidget:new { image = info.cover_bb, width = w, height = h, scale_factor = 0 }, true
   end
-  local inset = 2 * (Size.border.thin + Size.padding.small)
-  return FrameContainer:new { bordersize = Size.border.thin, padding = Size.padding.small,
-    TextBoxWidget:new { text = title, width = w - inset, height = h - inset, alignment = "center",
-      face = Font:getFace("smallinfofont") } }
-end
-
-function BookPage:subtitleLine()
-  local props, parts = _t.dig(self.ui, "doc_props") or {}, {}
-  if props.series and props.series ~= "" then
-    table.insert(parts, props.series .. (props.series_index and " #" .. props.series_index or ""))
-  end
-  if self.draft.linked then
-    table.insert(parts, "Hardcover: " .. CardValues.edition(self.draft.linked))
-  end
-  return parts[1] and table.concat(parts, " · ")
+  local border, padding = Plate.scaled(1), Plate.scaled(6)
+  local inner = Geom:new { w = w - 2 * (border + padding), h = h - 2 * (border + padding) }
+  return FrameContainer:new { bordersize = border, padding = padding,
+    CenterContainer:new { dimen = inner, Plate.text(title, 12, inner.w, "bold", "center") } }
 end
 
 function BookPage:header(width)
   local cover_w = math.floor(width / 5)
-  local text_w = width - cover_w - 3 * Size.padding.large
+  local gap = Plate.scaled(20)
+  local text_w = width - cover_w - gap
   local title = self.book.title or _("Untitled")
+  local props = _t.dig(self.ui, "doc_props") or {}
   local image
   image, self.has_cover = cover(self.ui.document.file, title, cover_w, math.floor(cover_w * 1.5))
-  local lines = VerticalGroup:new { align = "left", paragraph(title, text_w, "tfont") }
-  for _i, line in ipairs { self.book.authors, self:subtitleLine() } do
-    if line and line ~= "" then
-      table.insert(lines, paragraph(line, text_w))
+  local lines = VerticalGroup:new { align = "left" }
+  if props.series and props.series ~= "" then
+    table.insert(lines, Plate.kicker(props.series .. (props.series_index and " · " .. props.series_index or ""),
+      text_w, "left"))
+  end
+  table.insert(lines, Plate.text(title, 24, text_w, "bold"))
+  if self.book.authors and self.book.authors ~= "" then
+    table.insert(lines, Plate.text(self.book.authors, 16, text_w, "italic"))
+  end
+  if self.draft.linked then
+    table.insert(lines, Plate.space(8))
+    table.insert(lines, Plate.text("Hardcover: " .. CardValues.edition(self.draft.linked), 15, text_w))
+  end
+  return HorizontalGroup:new { align = "top", image, HorizontalSpan:new { width = gap }, lines }
+end
+
+-- The share of the open document, fresher than statistics, which KOReader writes on close, and the share the
+-- last sent day reached. The caption counts edition pages; a volume's share is not a page of the whole edition.
+function BookPage:progress()
+  local pages, current = self.ui.document:getPageCount(), self.ui:getCurrentPage()
+  local pct = current / pages
+  local edition = self.draft.linked and self.draft.linked.edition_pages
+  local sent_pct
+  for _i, action in ipairs(self.actions) do
+    if action.type == "day" and action.sent_at and action.state ~= "superseded" then
+      sent_pct = action.payload.pct
+      break
     end
   end
-  return FrameContainer:new { bordersize = 0, padding = Size.padding.large,
-    HorizontalGroup:new { align = "top", image, HorizontalSpan:new { width = Size.padding.large }, lines } }
+  if edition and not self.volume then
+    current, pages = PageMapper.mapPct(pct, edition), edition
+  end
+  return pct, sent_pct, T(_("page %1 of %2"), current, pages)
+end
+
+function BookPage:progressBar(width)
+  local pct, sent_pct, caption = self:progress()
+  local left = Plate.text(caption, 15, width)
+  return VerticalGroup:new { align = "left", Plate.space(16), Plate.bar(pct, sent_pct, width),
+    OverlapGroup:new { dimen = Geom:new { w = width, h = left:getSize().h }, left,
+      Plate.text(math.floor(pct * 100 + 0.5) .. "%", 15, width, nil, "right") } }
 end
 
 local function duration(seconds)
@@ -124,60 +143,39 @@ local function duration(seconds)
   return hours > 0 and T(_("%1 h %2 min"), hours, minutes) or T(_("%1 min"), minutes)
 end
 
--- Progress of the open document, fresher than statistics, which KOReader writes on close; a volume's share is not
--- a page of the whole edition.
-function BookPage:progress()
-  local pct = self.ui:getCurrentPage() / self.ui.document:getPageCount()
-  local percent = math.floor(pct * 100 + 0.5)
-  local pages = self.draft.linked and self.draft.linked.edition_pages
-  if not pages or self.volume then
-    return percent .. "%"
-  end
-  return T(_("%1% · p. %2 of %3"), percent, PageMapper.mapPct(pct, pages), pages)
-end
-
-function BookPage:readingFacts()
+function BookPage:facts(width)
   local stats = self.stats
-  return {
-    { _("Progress"), self:progress() },
-    { _("Reading days"), stats and T(_("%1, since %2"), stats.days, _.date(stats.first.first_at)) or "–" },
-    { _("Time read"), stats and duration(stats.seconds) or "–" },
-  }
+  return Plate.tally({ { stats and stats.days or "–", _("days") }, { stats and duration(stats.seconds) or "–", _("read") },
+    { stats and _.date(stats.first.first_at) or "–", _("started") } }, width, 25)
 end
 
-function BookPage:hardcoverFacts()
-  local pending = self.pending
-  local facts = { { _("Waiting to send"), _.plural(pending.records, "%1 record", "%1 records") } }
-  if pending.flat_days > 0 then
-    table.insert(facts, { _("Days without a new page"), tostring(pending.flat_days) })
-  end
-  table.insert(facts, { _("Last sent"), _.date(pending.last_sent) })
-  return facts
-end
-
-function BookPage:addSection(width, title, facts)
-  table.insert(self.body, FrameContainer:new { bordersize = 0, padding = Size.padding.default,
-    padding_left = Size.padding.large, paragraph(title, width - 2 * Size.padding.large, nil, true) })
-  for _i, fact in ipairs(facts) do
-    table.insert(self.body, SettingRow:new { width = width, label = fact[1], value = fact[2], compact = true })
-  end
-end
-
-function BookPage:addRows(width)
+function BookPage:choices(width)
   local draft = self.draft
-  local rows = {
-    { _("Status"), CardDraft.STATUS_NAME[draft.status] or "–", function() CardChoosers.status(self) end },
-    { _("Rating"), _.number(draft.rating), function() CardChoosers.rating(self) end },
-    { _("Hardcover book"), CardValues.book(draft), function()
-      self.plugin:openBookCard(function() self:rebuild() end)
-    end },
-  }
-  for _i, row in ipairs(rows) do
-    table.insert(self.body, SettingRow:new { width = width, label = row[1], value = row[2], mark = "chooser",
-      show_parent = self, callback = row[3] })
+  return Plate.choices({
+    { label = _("Status"), value = CardDraft.STATUS_NAME[draft.status] or "–",
+      callback = function() CardChoosers.status(self) end },
+    { label = _("Rating"), value = _.number(draft.rating), callback = function() CardChoosers.rating(self) end },
+    { label = _("Hardcover book"), value = CardValues.book(draft),
+      callback = function() self.plugin:openBookCard(function() self:rebuild() end) end },
+  }, width)
+end
+
+-- «9 records wait, 2 days without a new page. Last sent 27.11.»: only the parts that are not zero.
+function BookPage:footerLines()
+  local pending, parts, lines = self.pending, {}, {}
+  if pending.records > 0 then
+    table.insert(parts, _.plural(pending.records, "%1 record waits", "%1 records wait"))
   end
-  self:addSection(width, _("Reading"), self:readingFacts())
-  self:addSection(width, "Hardcover", self:hardcoverFacts())
+  if pending.flat_days > 0 then
+    table.insert(parts, _.plural(pending.flat_days, "%1 day without a new page", "%1 days without a new page"))
+  end
+  if parts[1] then
+    table.insert(lines, table.concat(parts, ", ") .. ".")
+  end
+  if pending.last_sent then
+    table.insert(lines, T(_("Last sent %1."), _.date(pending.last_sent)))
+  end
+  return lines
 end
 
 function BookPage:rebuild()

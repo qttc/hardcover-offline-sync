@@ -74,8 +74,10 @@ describe("CardValues", function()
     local decided = draft({ status = STATUS.FINISHED, started_at = NOV_12, finished_at = NOV_24, daily = true },
       { state = "decided" })
 
-    assert.are.equal("Read · Nov 12 – Nov 24 · 13 records", CardValues.summaryLine(decided, 13))
-    assert.are.equal("Read · Nov 12 – Nov 24", CardValues.summaryLine(decided, nil))
+    assert.are.same({ "Read", "Nov 12 – Nov 24 · 13 records" }, { CardValues.summaryLine(decided, 13) })
+    assert.are.same({ "Read", "Nov 12 – Nov 24" }, { CardValues.summaryLine(decided, nil) })
+    decided.rating = 4.5
+    assert.are.same({ "Read", "Nov 12 – Nov 24 · ★ 4.5" }, { CardValues.summaryLine(decided, nil) })
     assert.are.equal("skipped", CardValues.summaryLine(draft({}, { state = "skipped" })))
   end)
 

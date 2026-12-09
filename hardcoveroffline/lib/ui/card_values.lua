@@ -103,7 +103,8 @@ function CardValues.ratingItems(draft)
   return items
 end
 
--- A summary row under the title: «Read · 12.11 – 24.11 · 13 records»; records are what the next sync sends.
+-- A summary row: the status on the right, «12.11 – 24.11 · 13 records · ★ 4,5» under the title; records are what
+-- the next sync sends.
 function CardValues.summaryLine(draft, records)
   local state = draft.item.state
   if state == "skipped" then
@@ -111,11 +112,17 @@ function CardValues.summaryLine(draft, records)
   elseif state ~= "decided" then
     return _("undecided")
   end
-  local parts = { CardDraft.STATUS_NAME[draft.status] or "–", CardValues.dates(draft) }
+  local parts, dates, rating = {}, CardValues.dates(draft), CardValues.rating(draft)
+  if dates ~= "–" then
+    table.insert(parts, dates)
+  end
   if records and records > 0 then
     table.insert(parts, _.plural(records, "%1 record", "%1 records"))
   end
-  return table.concat(parts, " · ")
+  if rating ~= "–" then
+    table.insert(parts, "★ " .. rating)
+  end
+  return CardDraft.STATUS_NAME[draft.status] or "–", table.concat(parts, " · ")
 end
 
 return CardValues
