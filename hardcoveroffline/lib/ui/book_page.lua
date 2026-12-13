@@ -218,9 +218,11 @@ end
 
 function BookPage:footerLines()
   local lines = {}
-  if self.pending.records > 0 then
-    table.insert(lines, _.plural(self.pending.records, "%1 record of this book is not sent yet.",
-      "%1 records of this book are not sent yet."))
+  if self.pending.days > 0 then
+    table.insert(lines, _.plural(self.pending.days, "%1 reading day of this book is not sent yet.",
+      "%1 reading days of this book are not sent yet."))
+  elseif self.pending.records > 0 then
+    table.insert(lines, _("Changes to this book are not sent yet."))
   end
   if self.pending.last_sent then
     table.insert(lines, T(_("Last sent %1."), _.date(self.pending.last_sent)))

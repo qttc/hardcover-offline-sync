@@ -67,7 +67,7 @@ end
 function Engine:advance(book, counter)
   self.result[counter] = self.result[counter] + 1
   self.done = self.done + 1
-  self.on_progress({ done = self.done, total = self.total, title = book.title })
+  self.on_progress({ done = self.done, total = self.total, title = book.title, book_id = book.id })
 end
 
 local function logSend(action, result, remote_id, code)

@@ -36,6 +36,12 @@ function Plan:pendingBooks()
   return self.queryRows("SELECT DISTINCT book.id, book.title " .. sendable(self.MAX_ATTEMPTS) .. " ORDER BY book.title")
 end
 
+-- Calendar days with reading that wait: a day read in two books counts once.
+function Plan:pendingDays()
+  return self.queryRow("SELECT count(DISTINCT substr(action.key, 7)) AS days " .. sendable(self.MAX_ATTEMPTS)
+    .. " AND action.type = 'day'").days
+end
+
 -- An action stuck in 'sending' counts too: only a run settles it (Recovery), so the run must not be skipped.
 -- One on a replaced link does not: the run settles it as superseded, nothing goes out for it.
 function Plan:pendingCount()
@@ -113,7 +119,7 @@ end
 
 -- The pending view every screen shows: books with something to send, and the totals.
 function Plan:pendingSummary()
-  local summary = { books = {}, records = 0, last_sync = self:lastSync() }
+  local summary = { books = {}, records = 0, days = self:pendingDays(), last_sync = self:lastSync() }
   for _, book in pairs(pendingByBook(self)) do
     if book.records > 0 then
       table.insert(summary.books, book)

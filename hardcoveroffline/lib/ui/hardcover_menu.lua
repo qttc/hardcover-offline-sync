@@ -46,10 +46,6 @@ function HardcoverMenu:items()
   local store = self:store()
   local records = Token:get() and store:pendingCount()
   local items = { self:syncItem(records) }
-  if records and records > 0 then
-    table.insert(items, { text = withValue(_("Waiting to send"), tostring(records)),
-      callback = function() self:showPending() end })
-  end
   local attention = #store:attention()
   if attention > 0 then
     table.insert(items, { text = T(_("Needs attention (%1)"), attention),
@@ -78,15 +74,30 @@ function HardcoverMenu:syncItem(records)
   if records == 0 and new_books == 0 then
     return self:allSentItem()
   end
-  local counts = {}
-  if records > 0 then
-    table.insert(counts, T(_("%1 to send"), records))
-  end
+  local counts = { records > 0 and HardcoverMenu.waitingValue(self:store()) or nil }
   if new_books > 0 then
     table.insert(counts, _.plural(new_books, "%1 new book", "%1 new books"))
   end
+  -- With something waiting, the tap shows what goes first; its «Sync now» starts the sync.
   return { text = withValue(_("Sync now"), table.concat(counts, " · ")),
-    callback = function() self.plugin:startSync() end }
+    callback = function()
+      if records > 0 then
+        self:showPending()
+      else
+        self.plugin:startSync()
+      end
+    end }
+end
+
+-- «9 reading days»; a book with only a status or a rating waiting has no days to show. nil for a record left
+-- in sending by a broken run: it counts in records, but no book waits.
+function HardcoverMenu.waitingValue(store)
+  local days = store:pendingDays()
+  if days > 0 then
+    return _.plural(days, "%1 reading day", "%1 reading days")
+  end
+  local books = #store:pendingBooks()
+  return books > 0 and _.plural(books, "%1 book", "%1 books") or nil
 end
 
 -- Nothing to send and no new book: a tap answers right away, without turning Wi-Fi on for nothing.

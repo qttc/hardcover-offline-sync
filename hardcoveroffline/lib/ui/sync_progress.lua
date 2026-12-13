@@ -1,10 +1,6 @@
 local ConfirmBox = require("ui/widget/confirmbox")
-local Font = require("ui/font")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local InfoMessage = require("ui/widget/infomessage")
-local ProgressWidget = require("ui/widget/progresswidget")
-local Device = require("device")
-local TextWidget = require("ui/widget/textwidget")
 local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
@@ -12,10 +8,8 @@ local T = require("ffi/util").template
 
 local AutoWifi = require("hardcoveroffline/lib/auto_wifi")
 local _ = require("hardcoveroffline/lib/l10n")
-local Page = require("hardcoveroffline/lib/ui/page")
+local Plate = require("hardcoveroffline/lib/ui/plate")
 local SyncResult = require("hardcoveroffline/lib/ui/sync_result")
-
-local Screen = Device.screen
 
 local SyncProgress = {}
 SyncProgress.__index = SyncProgress
@@ -58,9 +52,9 @@ function SyncProgress:confirm(agreed)
   elseif agreed then
     return self:run()
   end
+  local waiting = require("hardcoveroffline/lib/ui/hardcover_menu").waitingValue(self.store)
   UIManager:show(ConfirmBox:new {
-    text = T(_("Hardcover: %1 %2. Send?\n\nYou can stop at any time."), _.plural(records, "%1 record", "%1 records"),
-      _.plural(#self.store:pendingBooks(), "for %1 book", "for %1 books")),
+    text = T(_("Hardcover: %1 waiting to send. Send?\n\nYou can stop at any time."), waiting or _("everything")),
     ok_text = _("Send"), cancel_text = _("Later"),
     ok_callback = function() self:run() end,
     cancel_callback = AutoWifi.release,
@@ -76,30 +70,40 @@ function SyncProgress:switchTo(page)
   end
 end
 
+-- Bookplate look (design/mockups/sync-result.html): «Book 3 of 6» over a bar of all the records, the book now
+-- going in italic. Only the frame around them is redrawn; its parts keep their height, so nothing moves.
+function SyncProgress:liveGroup(book, title, pct)
+  local width = Plate.width()
+  return VerticalGroup:new {
+    Plate.text(book and T(_("Book %1 of %2"), book, self.books) or _("Preparing to send…"), 34, width, nil, "center",
+      Plate.scaled(52)),
+    Plate.space(16), Plate.bar(pct, nil, width), Plate.space(10),
+    Plate.text(title or " ", 18, width, "italic", "center", Plate.scaled(28)),
+  }
+end
+
 function SyncProgress:run()
-  local width = Page.contentWidth()
-  self.head = TextWidget:new { text = _("Preparing to send…"), face = Font:getFace("tfont"), bold = true,
-    max_width = width }
-  self.bar = ProgressWidget:new { width = width, height = Screen:scaleBySize(14), percentage = 0,
-    margin_h = 0, margin_v = 0 }
-  self.current = TextWidget:new { text = " ", face = Font:getFace("cfont"), max_width = width }
-  -- A frame records its painted position, so one region covers everything that changes on progress.
-  self.live = FrameContainer:new { bordersize = 0, padding = 0, VerticalGroup:new { align = "left",
-    self.head, self.bar, self.current } }
-  self:switchTo(Page:new { title = _("Sending"), subtitle = _("Wi-Fi on"),
-    body = { self.live, Page.paragraph(_("If the connection drops, nothing is lost: the rest goes next time."), width) },
+  local width = Plate.width()
+  self.books, self.seen, self.seen_count = #self.store:pendingSummary().books, {}, 0
+  self.live = FrameContainer:new { bordersize = 0, padding = 0, self:liveGroup(nil, nil, 0) }
+  self:switchTo(Plate.page { title = _("Sending"), subtitle = _("Wi-Fi on"),
+    body = { Plate.kicker(_("Hardcover · sending"), width), Plate.space(10), self.live },
+    footer = Plate.footer({ _("If the connection drops, nothing is lost: the rest goes next time.") }, width),
     buttons = { { { id = "stop", text = _("Stop"), callback = function() self:stop() end } } },
     close_callback = function() self:stop() end })
   self.engine:run(function(progress) self:onProgress(progress) end, function(result) self:onDone(result) end)
 end
 
 function SyncProgress:onProgress(progress)
-  if not self.head then
+  if not self.live then
     return
   end
-  self.head:setText(T(_("%1 of %2"), progress.done, progress.total))
-  self.bar:setPercentage(progress.total > 0 and progress.done / progress.total or 0)
-  self.current:setText(progress.title or " ")
+  if progress.book_id and not self.seen[progress.book_id] then
+    self.seen[progress.book_id], self.seen_count = true, self.seen_count + 1
+  end
+  local book = math.max(1, math.min(self.seen_count, self.books))
+  self.live[1]:free()
+  self.live[1] = self:liveGroup(book, progress.title, progress.total > 0 and progress.done / progress.total or 0)
   UIManager:setDirty(self.page, "ui", self.live.dimen)
 end
 
@@ -129,7 +133,7 @@ end
 
 function SyncProgress:close()
   local page = self.page
-  self.page, self.live, self.head, self.bar, self.current = nil, nil, nil, nil, nil
+  self.page, self.live = nil, nil
   if page then
     UIManager:close(page, "full")
   end

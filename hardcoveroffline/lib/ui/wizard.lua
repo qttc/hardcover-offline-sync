@@ -198,21 +198,20 @@ function Wizard:showCard(i)
 end
 
 function Wizard:summaryRows()
-  local rows, ready, rated, records, total = {}, 0, 0, {}, 0
+  local rows, ready, rated, days = {}, 0, 0, {}
   for _i, pending in ipairs(self.store:pendingSummary().books) do
-    records[pending.book_id] = pending.records
-    total = total + pending.records
+    days[pending.book_id] = pending.days
   end
   for i, book in ipairs(self.books) do
     local draft = CardDraft.load(self.store, book)
     local decided = draft.item.state == "decided"
     ready = ready + (decided and 1 or 0)
     rated = rated + (decided and draft.rating and 1 or 0)
-    local value, sub = CardValues.summaryLine(draft, records[book.id])
+    local value, sub = CardValues.summaryLine(draft, days[book.id])
     table.insert(rows, { title = book.title or _("Untitled"), value = value, sub = sub,
       callback = function() self:showCard(i) end })
   end
-  return rows, { ready = ready, rated = rated, records = total }
+  return rows, { ready = ready, rated = rated }
 end
 
 -- «Send» is the pinned primary button: as the first list row it was not recognised as an action.
@@ -222,7 +221,7 @@ function Wizard:showSummary()
   local width = Plate.width()
   local rows, counts = self:summaryRows()
   -- Books the matcher accepted are decided and on the list already: ready counts them.
-  local auto, count = self.auto_count or 0, counts.ready
+  local auto, count, days = self.auto_count or 0, counts.ready, self.store:pendingDays()
   local sub = {}
   if counts.rated > 0 then
     table.insert(sub, T(_("%1 rated"), counts.rated))
@@ -232,7 +231,7 @@ function Wizard:showSummary()
   end
   self:switchTo(Plate.page { title = _("Summary"),
     body = { Plate.head({ kicker = "Hardcover · " .. _("ready to send"), headline = _.plural(count, "%1 book", "%1 books")
-      .. ", " .. _.plural(counts.records, "%1 record", "%1 records"), sub = sub[1] and table.concat(sub, " · ") },
+      .. (days > 0 and ", " .. _.plural(days, "%1 reading day", "%1 reading days") or ""), sub = sub[1] and table.concat(sub, " · ") },
       width), Plate.rule(width), Plate.rows(rows, width, { numbered = true, tight = true }) },
     footer = Plate.footer({ _("A tap on a book opens its card.") }, width),
     close_callback = function() self:close() end,

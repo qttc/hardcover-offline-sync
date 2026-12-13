@@ -23,8 +23,9 @@ return {
   ["Save"] = "Сохранить",
   ["Saved, will be sent with the next sync"] = "Сохранено, уйдёт при синхронизации",
   ["Not saved"] = "Не сохранено",
-  ["Hardcover: %1 waiting to send. Send now?\n\nYou can stop at any time."] =
-    "Hardcover: в журнале к отправке %1. Отправить сейчас?\n\nОстановить можно в любой момент.",
+  ["Hardcover: reading since %1 is not sent yet. Send now?\n\nYou can stop at any time."] =
+    "Hardcover: чтение с %1 ещё не отправлено. Отправить сейчас?\n\nОстановить можно в любой момент.",
+  ["In a week"] = "Через неделю",
 
   -- history
   ["Reading dates"] = "Даты чтения",
@@ -62,10 +63,10 @@ return {
   ["Remind to sync after, days"] = "Напоминать о синхронизации через, дней",
 
   -- reminder on book close
-  ["Hardcover: %1 waiting since %2. Turn on Wi-Fi and tap «Sync now» in the Hardcover menu."] =
-    "Hardcover: %1 ждут с %2. Включи Wi-Fi и нажми «Синхронизировать» в меню Hardcover.",
-  ["Hardcover sign-in ends %1. Sync before then, or you will have to sign in again. Records will not be lost."] =
-    "%1 закончится вход в Hardcover. Синхронизируйся до этой даты, иначе придётся войти заново. Записи не пропадут.",
+  ["Hardcover: reading since %1 is not sent yet. Turn on Wi-Fi and tap «Sync now» in the Hardcover menu."] =
+    "Hardcover: чтение с %1 ещё не отправлено. Включи Wi-Fi и нажми «Синхронизировать» в меню Hardcover.",
+  ["Hardcover sign-in ends %1. Sync before then, or you will have to sign in again. Your reading will not be lost."] =
+    "%1 закончится вход в Hardcover. Синхронизируйся до этой даты, иначе придётся войти заново. Чтение не пропадёт.",
 
   -- book page and waiting to send
   ["Current book"] = "Текущая книга",
@@ -75,10 +76,10 @@ return {
   ["rating"] = "оценка",
   ["status"] = "статус",
   ["quote"] = { one = "цитата", few = "цитаты", many = "цитаты" },
-  ["from %1 to %2"] = "с %1 по %2",
   ["Everything is kept on the reader, nothing gets lost."] = "Всё хранится на читалке, ничего не пропадёт.",
-  ["%1 record of this book is not sent yet."] = { one = "По этой книге ещё не отправлено %1 запись.",
-    few = "По этой книге ещё не отправлено %1 записи.", many = "По этой книге ещё не отправлено %1 записей." },
+  ["%1 reading day of this book is not sent yet."] = { one = "По этой книге ещё не отправлен %1 день чтения.",
+    few = "По этой книге ещё не отправлены %1 дня чтения.", many = "По этой книге ещё не отправлены %1 дней чтения." },
+  ["Changes to this book are not sent yet."] = "Изменения по этой книге ещё не отправлены.",
 
   -- statuses and suggestions
   ["To read"] = "Хочу",
@@ -136,9 +137,12 @@ return {
 
   -- sync
   ["Nothing to send: everything is already on Hardcover."] = "Отправлять нечего: всё уже на Hardcover.",
-  ["Hardcover: %1 %2. Send?\n\nYou can stop at any time."] =
-    "Hardcover: %1 %2. Отправить?\n\nОстановить можно в любой момент.",
+  ["Hardcover: %1 waiting to send. Send?\n\nYou can stop at any time."] =
+    "Hardcover: ждут отправки %1. Отправить?\n\nОстановить можно в любой момент.",
+  ["everything"] = "все записи",
   ["Preparing to send…"] = "Готовим отправку…",
+  ["Book %1 of %2"] = "Книга %1 из %2",
+  ["Hardcover · sending"] = "Hardcover · отправка",
   ["Sending"] = "Отправка",
   ["Wi-Fi on"] = "Wi-Fi включён",
   ["Airplane mode is on: turn it off to reach Hardcover."] =
@@ -147,7 +151,6 @@ return {
     "Если связь прервётся, ничего не пропадёт: остальное отправится в следующий раз.",
   ["Stop"] = "Остановить",
   ["Stopping…"] = "Останавливаем…",
-  ["%1 of %2"] = "%1 из %2",
   ["Close"] = "Закрыть",
   ["Sync"] = "Синхронизация",
   ["No connection"] = "Нет связи",
@@ -192,7 +195,6 @@ return {
   -- plurals
   ["%1 day"] = { one = "%1 день", few = "%1 дня", many = "%1 дней" },
   ["%1 book"] = { one = "%1 книга", few = "%1 книги", many = "%1 книг" },
-  ["for %1 book"] = { one = "по %1 книге", few = "по %1 книгам", many = "по %1 книгам" },
   ["%1 record"] = { one = "%1 запись", few = "%1 записи", many = "%1 записей" },
   ["%1 page"] = { one = "%1 стр.", few = "%1 стр.", many = "%1 стр." },
   ["The plan is out of date, nothing was sent: open the sync again"] =
@@ -235,7 +237,6 @@ return {
   ["Hardcover · last sync %1"] = "Hardcover · синхронизация %1",
   ["Hardcover · never synced"] = "Hardcover · ещё не отправлялось",
   ["Nothing waits"] = "Ничего не ждёт",
-  ["%1 record waits"] = { one = "%1 запись ждёт", few = "%1 записи ждут", many = "%1 записей ждут" },
   ["%1 day waits"] = { one = "%1 день ждёт", few = "%1 дня ждут", many = "%1 дней ждут" },
   ["Last sent %1."] = "Последняя отправка %1.",
   ["day"] = { one = "день", few = "дня", many = "дней" },
@@ -268,8 +269,8 @@ return {
   ["+%1 in %2"] = "+%1 за %2",
   ["%1 reading day sent"] = { one = "Отправлен %1 день чтения", few = "Отправлены %1 дня чтения",
     many = "Отправлены %1 дней чтения" },
-  ["%1 record delivered"] = { one = "Отправлена %1 запись", few = "Отправлено %1 записи",
-    many = "Отправлено %1 записей" },
+  ["Sent to Hardcover"] = "Отправлено на Hardcover",
+  ["%1 book sent"] = { one = "Отправлена %1 книга", few = "Отправлены %1 книги", many = "Отправлено %1 книг" },
   ["the sending took %1 min"] = "отправка заняла %1 мин",
   ["reading %1, %2"] = "чтение %1, %2",
   ["Read lately"] = "Прочитано недавно",
@@ -277,9 +278,9 @@ return {
   ["and %1 more in All books"] = { one = "и ещё %1 в «Все книги»", few = "и ещё %1 в «Все книги»",
     many = "и ещё %1 в «Все книги»" },
   ["All books"] = "Все книги",
-  ["Sent %2 of %1 record"] = { one = "Отправлено %2 из %1 записи", few = "Отправлено %2 из %1 записей",
-    many = "Отправлено %2 из %1 записей" },
-  ["%2 of %1 record"] = { one = "%2 из %1 записи", few = "%2 из %1 записей", many = "%2 из %1 записей" },
+  ["Sent %2 of %1 book"] = { one = "Отправлено %2 из %1 книги", few = "Отправлено %2 из %1 книг",
+    many = "Отправлено %2 из %1 книг" },
+  ["partly sent"] = "отправлено частично",
   ["next time"] = "в следующий раз",
   ["on Hardcover: %1"] = "на Hardcover: %1",
   ["another status on Hardcover"] = "на Hardcover другое",
@@ -287,16 +288,14 @@ return {
     "На Hardcover другой статус: выберите в «Требует внимания»",
   ["You stopped the sync, the rest goes next time"] = "Ты остановил отправку, остальное отправится в следующий раз",
   ["The connection dropped, the rest goes next time"] = "Связь прервалась, остальное отправится в следующий раз",
-  ["%1 record did not make it. It is on the reader and goes next time, without repeats."] = {
-    one = "%1 запись не успела отправиться. Она на читалке и отправится в следующий раз, без повторов.",
-    few = "%1 записи не успели отправиться. Они на читалке и отправятся в следующий раз, без повторов.",
-    many = "%1 записей не успели отправиться. Они на читалке и отправятся в следующий раз, без повторов.",
+  ["%1 book did not go out in full. Its reading is on the reader and goes next time, without repeats."] = {
+    one = "%1 книга ушла не полностью. Её чтение хранится на читалке и уйдёт в следующий раз, без повторов.",
+    few = "%1 книги ушли не полностью. Их чтение хранится на читалке и уйдёт в следующий раз, без повторов.",
+    many = "%1 книг ушли не полностью. Их чтение хранится на читалке и уйдёт в следующий раз, без повторов.",
   },
-  ["%1 record was already on Hardcover, left as is."] = { one = "%1 запись уже была на Hardcover, её не трогал.",
-    few = "%1 записи уже были на Hardcover, их не трогал.", many = "%1 записей уже были на Hardcover, их не трогал." },
+  ["Some of it was already on Hardcover and was left as is."] = "Часть уже была на Hardcover, её не трогал.",
   -- menu: all sent, new books
   ["%1 new book"] = { one = "%1 новая книга", few = "%1 новые книги", many = "%1 новых книг" },
   ["all sent %1"] = "всё отправлено %1",
-  ["%1 to send"] = "%1 к отправке",
   ["same on Hardcover"] = "на Hardcover так же",
 }

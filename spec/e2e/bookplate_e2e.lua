@@ -57,7 +57,7 @@ describe("Run outcome and the result look", function()
     expect.ok(row.pages > 0 and row.pages <= 400, "page reached")
     expect.eq(row.pages_before, nil, "nothing before the first run")
     expect.eq(caseOf(result), "single")
-    expect.ok(headline(resultPage(result)):match("^%d+ records? delivered$"), headline(resultPage(result)))
+    expect.ok(headline(resultPage(result)):match("^%d+ reading days? sent$"), headline(resultPage(result)))
 
     Gen.append(Env.dir, book.md5, { { page = 290, start_time = Gen.midnight(0) + 3600, duration = 600,
       total_pages = 300 } })
@@ -78,7 +78,7 @@ describe("Run outcome and the result look", function()
     expect.eq(sorted[1].status_id, HARDCOVER.STATUS.FINISHED, "the finished book on top")
     expect.ok(sorted[1].status_at, "dated finish")
     expect.eq(caseOf(result), "few")
-    expect.eq(headline(resultPage(result)), "3 books, " .. result.sent .. " records")
+    expect.eq(headline(resultPage(result)), "3 books sent")
   end)
 
   it("a huge journal: 46 books get the tally look; the query stays under 30 ms", function()
@@ -117,13 +117,14 @@ describe("Run outcome and the result look", function()
     local books = { Fixtures.book(1), Fixtures.book(2) }
     local result = syncBooks(books, { failures = { [6] = "offline", [7] = "offline", [8] = "offline" } })
     expect.eq(result.interrupted, true)
-    local waiting = Store:pendingSummary().records
+    local waiting = #Store:pendingSummary().books
     expect.ok(waiting > 0, "something waits")
     expect.eq(caseOf(result), "interrupted")
     local page = resultPage(result)
-    expect.eq(headline(page), "Sent " .. result.sent .. " of " .. (result.sent + waiting) .. " records")
+    expect.eq(headline(page), "Sent " .. (2 - waiting) .. " of 2 books")
     expect.eq(page.body[1][5].text, "The connection dropped, the rest goes next time")
-    expect.ok(page.body[#page.body][2][1].text:find(waiting .. " records did not make it", 1, true), "note")
+    expect.ok(page.body[#page.body][2][1].text:find(waiting .. " book", 1, true), "note")
+    expect.ok(page.body[#page.body][2][1].text:find("did not go out in full", 1, true), "note")
   end)
 
   -- Plate.rows gives one column per book: a span, then the line whose group holds the numeral and the title.
@@ -161,8 +162,7 @@ describe("Run outcome and the result look", function()
       end
     end })
     expect.eq(result.failed, 1)
-    local waiting = Store:pendingSummary().records
-    expect.eq(headline(resultPage(result)), "Sent " .. result.sent .. " of " .. (result.sent + waiting + 1) .. " records")
+    expect.eq(headline(resultPage(result)), "Sent 0 of 1 book", "the refused record keeps its book unsent")
   end)
 
   it("a volume group is one book of the run, under its last volume", function()
@@ -195,7 +195,7 @@ describe("Run outcome and the result look", function()
     local quiet = { sent = 1, skipped = 0, failed = 0, errors = {} }
     expect.same(SyncResult.footerLines(quiet, false), {})
     expect.same(SyncResult.footerLines({ sent = 1, skipped = 3, failed = 0, errors = {} }, true), {
-      "3 records were already on Hardcover, left as they are.", "Wi-Fi was on for the sync and is off again." })
+      "Some of it was already on Hardcover and was left as is.", "Wi-Fi was on for the sync and is off again." })
     expect.eq(SyncResult.case(quiet, {}, 1), "interrupted", "a conflict for the user wins")
     expect.eq(SyncResult.case(quiet, {}, 0), "few", "nothing new went out")
   end)
@@ -206,13 +206,13 @@ describe("Bookplate screens build", function()
     Env.reset()
   end)
 
-  it("waiting to send: books and records in the headline, the open book's row opens it", function()
+  it("waiting to send: books and reading days in the headline, the open book's row opens it", function()
     local books = { Fixtures.book(1), Fixtures.book(2) }
     App.device(books)
     App.wizard(Fake:new(Fixtures.catalog(books)), Fixtures.confirmAll)
     local current = Store:bookByMd5(books[1].md5).id
     local page = Ui.load().pending.show { store = Store, current_book_id = current, open_book = noop, sync = noop }
-    expect.eq(headline(page), "2 books, " .. Store:pendingCount() .. " records")
+    expect.eq(headline(page), "2 books, " .. Store:pendingDays() .. " reading days")
     local logged = App.journal("pending_page")
     expect.same({ logged.books, logged.records }, { "2", tostring(Store:pendingCount()) }, "pending_page counts")
     expect.ok(tonumber(logged.data_ms) and tonumber(logged.build_ms) and tonumber(logged.ms), "pending_page times")
@@ -222,7 +222,8 @@ describe("Bookplate screens build", function()
     expect.eq(page.buttons[1][2].primary, true, "Sync now is the main button")
     local texts = table.concat(Ui.texts(page), "\n")
     expect.ok(texts:find("Everything is kept on the reader, nothing gets lost.", 1, true), "the sub-line")
-    expect.ok(texts:find("%d+ reading days, status · from .+ to "), "what waits per book: " .. texts)
+    expect.ok(texts:find("status · .+ – "), "what waits per book: " .. texts)
+    expect.ok(not texts:find("record", 1, true), "no records on the page: " .. texts)
 
     Env.reset()
     local empty = Ui.load().pending.show { store = Store, open_book = noop, sync = noop }
@@ -265,7 +266,7 @@ describe("Bookplate screens build", function()
     wizard.showCard = noop
     wizard:showSummary()
     local summary = Ui.shown[#Ui.shown]
-    expect.eq(headline(summary), "2 books, " .. Store:pendingCount() .. " records")
+    expect.eq(headline(summary), "2 books, " .. Store:pendingDays() .. " reading days")
     local rows = summary.body[3]
     expect.eq(#rows, 2, "one row per book")
 

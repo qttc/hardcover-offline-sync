@@ -136,24 +136,27 @@ function HardcoverApp:runSync(services, opts)
   require("hardcoveroffline/lib/ui/sync_progress"):new(services):confirmAndRun(opts)
 end
 
--- Wi-Fi turned on outside KOReader sends no event, so open, resume and connect all ask; once per instance.
--- The ask counts local records only: no request goes out before the user agrees.
+-- Wi-Fi turned on outside KOReader sends no event, so open, resume and connect all ask; once per instance, and
+-- not at all for a week after «In a week»: the plugin loads again for every book and would ask on each.
+-- The ask reads the local journal only: no request goes out before the user agrees.
 function HardcoverApp:offerSync()
   if self.sync_offered or not NetworkMgr:isConnected() or not Token:get() then
     return
   end
-  local records = self.settings:store():pendingCount()
-  if records > 0 then
-    self.sync_offered = true
-    UIManager:show(ConfirmBox:new {
-      text = T(_("Hardcover: %1 waiting to send. Send now?\n\nYou can stop at any time."),
-        _.plural(records, "%1 record", "%1 records")),
-      ok_text = _("Send"), cancel_text = _("Later"),
-      ok_callback = function()
-        Trapper:wrap(function() self:runSync(self:syncServices(), { agreed = true }) end)
-      end,
-    })
+  local store, Reminder = self.settings:store(), require("hardcoveroffline/lib/reminder")
+  if Reminder.snoozed(store) or store:pendingCount() == 0 then
+    return
   end
+  self.sync_offered = true
+  UIManager:show(ConfirmBox:new {
+    text = T(_("Hardcover: reading since %1 is not sent yet. Send now?\n\nYou can stop at any time."),
+      _.date(store:pendingSince().oldest or os.time())),
+    ok_text = _("Send"), cancel_text = _("In a week"),
+    ok_callback = function()
+      Trapper:wrap(function() self:runSync(self:syncServices(), { agreed = true }) end)
+    end,
+    cancel_callback = function() Reminder.snooze(store) end,
+  })
 end
 
 -- The user id may be fetched on the first sync, so the services are built inside Trapper too.

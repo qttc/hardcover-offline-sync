@@ -55,7 +55,7 @@ describe("Menu", function()
     Env.reset()
   end)
 
-  it("orders sync, waiting to send, needs attention, current book, wizard, settings; «More» is gone", function()
+  it("orders sync, needs attention, current book, wizard, settings; «More» and «Waiting to send» are gone", function()
     local book, other = Fixtures.book(1), Fixtures.book(2)
     App.device({ book, other })
     App.wizard(Fake:new(Fixtures.catalog({ book })), Fixtures.confirmAll)
@@ -63,8 +63,7 @@ describe("Menu", function()
     local menu = Ui.load().menu:new { settings = settingsWith({ token = "t" }), plugin = {}, ui = readerUi(book) }
     local items = menu:items()
     -- The value sits in the label: KOReader's TouchMenu draws no right-hand column.
-    expect.same(texts(items), { "First sync · 2 books", "Waiting to send · " .. Store:pendingCount(),
-      "Needs attention (1)", "Current book: Synthetic Book 1", "Wizard", "Settings" })
+    expect.same(texts(items), { "First sync · 2 books", "Needs attention (1)", "Current book: Synthetic Book 1", "Wizard", "Settings" })
   end)
 
   it("signed out offers signing in and hides waiting to send; outside a book there is no current book", function()
@@ -97,10 +96,14 @@ describe("Menu", function()
     Store:upsertAction({ book_id = book_id, link_id = Store:activeLink(book_id).id, type = "rating", key = "rating",
       payload = { rating = 4 }, occurred_at = os.time(), source = "user" })
     items = menu:items()
-    expect.eq(items[1].text, "Sync now · 1 to send · 1 new book", "what waits, then the new books")
-    expect.eq(items[2].text, "Waiting to send · 1", "the waiting row: just the number")
+    expect.eq(items[1].text, "Sync now · 1 book · 1 new book", "a rating has no reading day: the book counts")
+    expect.eq(#items, 3, "one sync row, no waiting row")
     items[1].callback()
-    expect.eq(started, true, "the sync opens the wizard for it")
+    expect.eq(started, false, "something waits: the tap shows it first")
+    expect.eq(Ui.shown[#Ui.shown].title, "Waiting to send")
+    Store.run("DELETE FROM action WHERE type = 'rating'")
+    menu:items()[1].callback()
+    expect.eq(started, true, "only a new book: the sync opens the wizard for it")
   end)
 end)
 
@@ -109,15 +112,15 @@ describe("Wizard summary", function()
     Env.reset()
   end)
 
-  it("counts the records the store says the next sync sends, not only cards opened in this session", function()
+  it("counts the reading days the store says the next sync sends, not only cards opened in this session", function()
     local _, book_id = decidedBook()
     local wizard = Ui.load().wizard:new { store = Store }
     wizard.books = { Store:book(book_id) }
-    local records = Store:bookPending(book_id).records
-    expect.ok(records > 1, "status, dates and days wait")
-    local rows, counts = wizard:summaryRows()
-    expect.eq(rows[1].sub:match("(%d+) records"), tostring(records))
-    expect.eq(counts.records, records, "the headline counts the same")
+    local days = Store:bookPending(book_id).days
+    expect.ok(days > 1, "days wait")
+    local rows = wizard:summaryRows()
+    expect.eq(rows[1].sub:match("(%d+) reading days"), tostring(days))
+    expect.eq(Store:pendingDays(), days, "one book: the headline counts the same")
   end)
 end)
 
@@ -166,7 +169,7 @@ describe("Book page", function()
       expect.eq(pct, 0.41)
       expect.eq(caption, "page 164 of 400", "the open page mapped onto the edition")
       expect.eq(sent_pct, nil, "no tick: nothing sent yet")
-      expect.same(page:footerLines(), { Store:bookPending(book_id).records .. " records of this book are not sent yet." },
+      expect.same(page:footerLines(), { Store:bookPending(book_id).days .. " reading days of this book are not sent yet." },
         "no last sent line before a sync")
       note(string.format("book page data (store, statistics, pending view): %.1f ms here", ms))
       page.title = nil
@@ -375,7 +378,7 @@ describe("Reminder on book close", function()
     expect.ok(shown, "a reminder is due")
     shown()
     local text = Ui.lastWith("text").text
-    expect.ok(text:find("waiting since", 1, true), text)
+    expect.ok(text:find("is not sent yet", 1, true), text)
     expect.ok(text:find("Hardcover sign-in ends", 1, true), text)
     expect.eq(Reminder.due(Store, Token), nil, "once a day")
     expect.ok(Store:bookPending(book_id).records > 0)
@@ -454,5 +457,85 @@ describe("Wi-Fi turned on for a sync", function()
     expect.eq(AutoWifi.release(), false, "Wi-Fi that was on stays on")
     expect.eq(Env.connected, true)
     _G.G_reader_settings = nil
+  end)
+end)
+
+describe("Reading days in the counts", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  it("a day read in two books counts once", function()
+    local books = { Fixtures.book(1), Fixtures.book(2) }
+    App.device(books)
+    App.wizard(Fake:new(Fixtures.catalog(books)), Fixtures.confirmAll)
+    local by_book = 0
+    for _, book in ipairs(Store:pendingSummary().books) do
+      by_book = by_book + book.days
+    end
+    local dates = App.query("SELECT count(DISTINCT substr(key, 7)) AS n FROM action WHERE type = 'day' "
+      .. "AND state = 'pending'")[1].n
+    expect.ok(by_book > dates, "the synthetic books share dates: " .. by_book .. " by book, " .. dates .. " dates")
+    expect.eq(Store:pendingDays(), dates)
+    expect.eq(Store:pendingSummary().days, dates, "the pending view counts the same")
+  end)
+end)
+
+describe("Offer to send when Wi-Fi is on", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  it("«In a week» keeps the offer and the close reminder quiet for 7 days, on every book opened", function()
+    decidedBook()
+    Env.connected = true
+    local function opened()
+      local app = Ui.app(App.services())
+      -- The stub widget base answers any field with a function: a fresh instance has no offer yet.
+      app.settings, app.sync_offered = settingsWith({ token = "t" }), false
+      Ui.shown = {}
+      app:offerSync()
+      return Ui.lastWith("ok_callback")
+    end
+    local box = opened()
+    expect.ok(box, "something waits: the offer comes")
+    expect.eq(box.cancel_text, "In a week")
+    expect.ok(box.text:find("^Hardcover: reading since .+ is not sent yet%. Send now%?"), box.text)
+    box.cancel_callback()
+    expect.eq(opened(), nil, "the next book opened asks nothing")
+    Store:meta("reminder_checked_on", "")
+    expect.eq(Reminder.due(Store, Token), nil, "the reminder on close is quiet too")
+    Env.clock.now = Env.clock.now + 7 * DAY
+    expect.ok(opened(), "a week later the offer is back")
+  end)
+end)
+
+describe("Sending screen", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  it("counts books, not records: «Book 2 of 2» with the book going now", function()
+    local books = { Fixtures.book(1), Fixtures.book(2) }
+    App.device(books)
+    App.wizard(Fake:new(Fixtures.catalog(books)), Fixtures.confirmAll)
+    local ids = { Store:bookByMd5(books[1].md5).id, Store:bookByMd5(books[2].md5).id }
+    local steps = {}
+    local engine = { run = function(_, on_progress)
+      on_progress({ done = 1, total = 10, title = "Synthetic Book 1", book_id = ids[1] })
+      table.insert(steps, table.concat(Ui.texts(steps.progress.live), " | "))
+      on_progress({ done = 2, total = 10, title = "Synthetic Book 1", book_id = ids[1] })
+      on_progress({ done = 6, total = 10, title = "Synthetic Book 2", book_id = ids[2] })
+      table.insert(steps, table.concat(Ui.texts(steps.progress.live), " | "))
+    end }
+    Ui.load()
+    steps.progress = require("hardcoveroffline/lib/ui/sync_progress"):new { store = Store, engine = engine }
+    steps.progress:run()
+    expect.eq(steps[1], "Book 1 of 2 | Synthetic Book 1")
+    expect.eq(steps[2], "Book 2 of 2 | Synthetic Book 2")
+    local page = Ui.shown[#Ui.shown]
+    local all = table.concat(Ui.texts(page), "\n")
+    expect.ok(all:gsub("\xE2\x80\x89", ""):find("HARDCOVER · SENDING", 1, true), "the kicker: " .. all)
+    expect.ok(not all:find("record", 1, true), "no records on the screen: " .. all)
   end)
 end)
