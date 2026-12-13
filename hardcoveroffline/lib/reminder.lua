@@ -13,8 +13,15 @@ function Reminder.snooze(store, now)
   store:meta("sync_snoozed_until", (now or os.time()) + Reminder.SNOOZE_DAYS * DAY)
 end
 
+-- A snooze further than a week ahead was set by a wrong clock: it would keep quiet until the clock gets there again.
 function Reminder.snoozed(store, now)
-  return (now or os.time()) < (tonumber(store:meta("sync_snoozed_until")) or 0)
+  local left = (tonumber(store:meta("sync_snoozed_until")) or 0) - (now or os.time())
+  return left > 0 and left <= Reminder.SNOOZE_DAYS * DAY
+end
+
+-- «9 reading days» or, with only a status, a rating or a quote waiting, «changes».
+function Reminder.what(days)
+  return days > 0 and _.plural(days, "%1 reading day", "%1 reading days") or _("changes")
 end
 
 -- The text to show, or nil.
@@ -31,8 +38,8 @@ function Reminder.due(store, token, now)
   local overdue = pending.records > 0 and (pending.finished or now - pending.oldest >= days * DAY)
   if overdue and not Reminder.snoozed(store, now) then
     table.insert(lines, T(_(
-      "Hardcover: reading since %1 is not sent yet. Turn on Wi-Fi and tap «Sync now» in the Hardcover menu."),
-      _.date(pending.oldest)))
+      "Hardcover: %1 waiting to send. Turn on Wi-Fi and tap «Sync now» in the Hardcover menu."),
+      Reminder.what(pending.days or 0)))
   end
   local expiry = token:signInExpiry(now)
   if expiry then

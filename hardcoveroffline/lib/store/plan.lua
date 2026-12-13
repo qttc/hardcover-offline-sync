@@ -66,7 +66,8 @@ local function pendingRows(self, group)
         link.sendable AND action.state = 'pending' AS sendable
       FROM link_state link CROSS JOIN action ON action.link_id = link.id)
     SELECT book_id, book.title, volume_group, sum(sendable) + sum(state = 'sending') AS records,
-      sum(sendable AND type = 'day') AS days, sum(sendable AND type = 'status') AS statuses,
+      group_concat(DISTINCT CASE WHEN sendable AND type = 'day' THEN substr(key, 7) END) AS dates,
+      sum(sendable AND type = 'status') AS statuses,
       sum(sendable AND type = 'rating') AS ratings, sum(sendable AND type = 'quote') AS quotes,
       max(sent_at) AS last_sent,
       substr(min(CASE WHEN sendable AND type = 'day' THEN key END), 7) AS first_day,
@@ -87,7 +88,7 @@ local function latest(a, b)
   return a and (not b or a > b) and a or b
 end
 
-local COUNTS = { "records", "days", "statuses", "ratings", "quotes" }
+local COUNTS = { "records", "statuses", "ratings", "quotes" }
 
 -- A volume group is one book under its lead, the last volume; leads caches it per group.
 local function leadOf(self, row, leads)
@@ -101,13 +102,18 @@ local function leadOf(self, row, leads)
   return leads[row.volume_group]
 end
 
--- Keyed by the book_id of the book or of its group's lead.
+-- Keyed by the book_id of the book or of its group's lead. days counts dates: a date read in two volumes goes out
+-- once (Volumes.mergeDays), so it counts once.
 local function pendingByBook(self, group)
-  local books, leads = {}, {}
+  local books, leads, dates = {}, {}, {}
   for _, row in ipairs(pendingRows(self, group)) do
     local lead = leadOf(self, row, leads)
-    local book = books[lead.book_id] or { book_id = lead.book_id, title = lead.title }
-    books[lead.book_id] = book
+    local book = books[lead.book_id] or { book_id = lead.book_id, title = lead.title, days = 0 }
+    books[lead.book_id], dates[lead.book_id] = book, dates[lead.book_id] or {}
+    for date in (row.dates or ""):gmatch("[^,]+") do
+      book.days = book.days + (dates[lead.book_id][date] and 0 or 1)
+      dates[lead.book_id][date] = true
+    end
     for _, field in ipairs(COUNTS) do
       book[field] = (book[field] or 0) + row[field]
     end
@@ -141,7 +147,8 @@ end
 -- For the reminder on book close, cheaper than pendingSummary: the count, the oldest record and whether a finished
 -- book waits among them.
 function Plan:pendingSince()
-  local since = self.queryRow("SELECT count(*) AS records, min(action.occurred_at) AS oldest "
+  local since = self.queryRow("SELECT count(*) AS records, min(action.occurred_at) AS oldest, "
+    .. "count(DISTINCT CASE WHEN action.type = 'day' THEN substr(action.key, 7) END) AS days "
     .. sendable(self.MAX_ATTEMPTS))
   since.finished = false
   for _, status in ipairs(self.queryRows("SELECT action.payload " .. sendable(self.MAX_ATTEMPTS)
@@ -164,9 +171,13 @@ function Plan:startRun()
   return self.lastInsertId()
 end
 
+-- A run that went through ends a snooze of the offer to send: what is read after it is new.
 function Plan:finishRun(run_id, result, sent, failed)
   self.run("UPDATE sync_run SET finished_at = ?, result = ?, sent = ?, failed = ? WHERE id = ?",
     os.time(), result, sent, failed, run_id)
+  if result == "ok" then
+    self:meta("sync_snoozed_until", 0)
+  end
 end
 
 local OUTCOME_COUNTS = { "sent", "failed", "days" }

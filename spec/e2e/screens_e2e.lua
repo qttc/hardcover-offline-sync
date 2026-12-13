@@ -79,9 +79,9 @@ describe("Menu", function()
     local api = Fake:new(Fixtures.catalog({ book }))
     App.wizard(api, Fixtures.confirmAll)
     App.sync(api)
-    local started = false
+    local started, sync_opts = false, nil
     local menu = Ui.load().menu:new { settings = settingsWith({ token = "t" }),
-      plugin = { startSync = function() started = true end }, ui = {} }
+      plugin = { startSync = function(_, opts) started, sync_opts = true, opts end }, ui = {} }
     local items = menu:items()
     expect.eq(#items, 3, "no waiting row at 0")
     expect.ok(items[1].text:find("^Sync now · all sent "), items[1].text)
@@ -100,7 +100,11 @@ describe("Menu", function()
     expect.eq(#items, 3, "one sync row, no waiting row")
     items[1].callback()
     expect.eq(started, false, "something waits: the tap shows it first")
-    expect.eq(Ui.shown[#Ui.shown].title, "Waiting to send")
+    local pending = Ui.shown[#Ui.shown]
+    expect.eq(pending.title, "Waiting to send")
+    pending.buttons[1][2].callback()
+    expect.same(sync_opts, { agreed = true }, "its Sync now is the agreement: no second confirm box")
+    started = false
     Store.run("DELETE FROM action WHERE type = 'rating'")
     menu:items()[1].callback()
     expect.eq(started, true, "only a new book: the sync opens the wizard for it")
@@ -378,7 +382,7 @@ describe("Reminder on book close", function()
     expect.ok(shown, "a reminder is due")
     shown()
     local text = Ui.lastWith("text").text
-    expect.ok(text:find("is not sent yet", 1, true), text)
+    expect.ok(text:find("reading days waiting to send", 1, true), text)
     expect.ok(text:find("Hardcover sign-in ends", 1, true), text)
     expect.eq(Reminder.due(Store, Token), nil, "once a day")
     expect.ok(Store:bookPending(book_id).records > 0)
@@ -500,13 +504,22 @@ describe("Offer to send when Wi-Fi is on", function()
     local box = opened()
     expect.ok(box, "something waits: the offer comes")
     expect.eq(box.cancel_text, "In a week")
-    expect.ok(box.text:find("^Hardcover: reading since .+ is not sent yet%. Send now%?"), box.text)
+    expect.ok(box.text:find("^Hardcover: %d+ reading days waiting to send%. Send now%?"), box.text)
+    expect.eq(box.dismissable, false, "a tap outside calls cancel_callback in KOReader: it must not snooze")
     box.cancel_callback()
     expect.eq(opened(), nil, "the next book opened asks nothing")
     Store:meta("reminder_checked_on", "")
     expect.eq(Reminder.due(Store, Token), nil, "the reminder on close is quiet too")
     Env.clock.now = Env.clock.now + 7 * DAY
     expect.ok(opened(), "a week later the offer is back")
+  end)
+
+  it("a sync that went through ends the snooze: what is read after it is offered again", function()
+    local book = decidedBook()
+    Reminder.snooze(Store)
+    expect.ok(Reminder.snoozed(Store))
+    App.sync(Fake:new(Fixtures.catalog({ book })))
+    expect.eq(Reminder.snoozed(Store), false)
   end)
 end)
 

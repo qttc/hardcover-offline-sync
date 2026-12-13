@@ -242,7 +242,7 @@ function SyncResult:interrupted()
   for _i, book in ipairs(self.books) do
     if not partly[book.book_id] then
       table.insert(rows, { title = book.title or _("Untitled"), value = _("sent"),
-        sub = sentDetail(book) or sentValue(book) })
+        sub = sentDetail(book) or CardDraft.STATUS_NAME[book.status_id] })
     end
   end
   for _i, row in ipairs(waits) do

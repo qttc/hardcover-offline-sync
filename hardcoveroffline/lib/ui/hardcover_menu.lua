@@ -123,7 +123,7 @@ end
 
 function HardcoverMenu:showPending()
   require("hardcoveroffline/lib/ui/pending").show { store = self:store(), current_book_id = self:currentBookId(),
-    open_book = function() self:showBookPage() end, sync = function() self.plugin:startSync() end }
+    open_book = function() self:showBookPage() end, sync = function() self.plugin:startSync({ agreed = true }) end }
 end
 
 function HardcoverMenu:accountItem()

@@ -54,7 +54,7 @@ function SyncProgress:confirm(agreed)
   end
   local waiting = require("hardcoveroffline/lib/ui/hardcover_menu").waitingValue(self.store)
   UIManager:show(ConfirmBox:new {
-    text = T(_("Hardcover: %1 waiting to send. Send?\n\nYou can stop at any time."), waiting or _("everything")),
+    text = T(_("Hardcover: %1 waiting to send. Send?\n\nYou can stop at any time."), waiting or _("changes")),
     ok_text = _("Send"), cancel_text = _("Later"),
     ok_callback = function() self:run() end,
     cancel_callback = AutoWifi.release,

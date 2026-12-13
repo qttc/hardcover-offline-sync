@@ -149,9 +149,10 @@ function HardcoverApp:offerSync()
   end
   self.sync_offered = true
   UIManager:show(ConfirmBox:new {
-    text = T(_("Hardcover: reading since %1 is not sent yet. Send now?\n\nYou can stop at any time."),
-      _.date(store:pendingSince().oldest or os.time())),
-    ok_text = _("Send"), cancel_text = _("In a week"),
+    text = T(_("Hardcover: %1 waiting to send. Send now?\n\nYou can stop at any time."),
+      Reminder.what(store:pendingSince().days)),
+    -- Not dismissable: KOReader calls cancel_callback on a tap outside too, and a stray tap would snooze a week.
+    ok_text = _("Send"), cancel_text = _("In a week"), dismissable = false,
     ok_callback = function()
       Trapper:wrap(function() self:runSync(self:syncServices(), { agreed = true }) end)
     end,
@@ -169,10 +170,11 @@ end
 
 -- New books go through their cards first, then everything is sent. The send builds the plan again: the
 -- matcher's ISBN auto-accepts are decisions made after the wizard's build.
-function HardcoverApp:startSync()
+-- opts.agreed: the user saw what goes and tapped Sync now on waiting to send, no second ask.
+function HardcoverApp:startSync(opts)
   self:withNetwork(function(services)
     require("hardcoveroffline/lib/ui/wizard"):new(services):show(function()
-      self:runSync(services, { reuse_fresh = true })
+      self:runSync(services, { reuse_fresh = true, agreed = opts and opts.agreed })
     end)
   end)
 end

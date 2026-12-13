@@ -73,6 +73,10 @@ describe("Volumes of one Hardcover book", function()
     expect.eq(group[1].pages, 1710, "KOReader pages of volume 1")
     expect.eq(group[2].first_day, vol2.expected.days[1].date, "first day of volume 2")
     expect.eq(Store:activeLink(id2).hc_edition_id, 501, "volume 2 takes the edition of volume 1")
+    -- The shared calendar day goes out once, so every screen counts it once: 11, not 12.
+    expect.eq(Store:bookPending(id2).days, 11, "the book page")
+    expect.eq(Store:pendingSummary().books[1].days, 11, "waiting to send")
+    expect.eq(Store:pendingDays(), 11, "the menu")
 
     local result = App.sync(api)
     expect.eq(result.failed, 0, "no failures")

@@ -23,8 +23,8 @@ return {
   ["Save"] = "Сохранить",
   ["Saved, will be sent with the next sync"] = "Сохранено, уйдёт при синхронизации",
   ["Not saved"] = "Не сохранено",
-  ["Hardcover: reading since %1 is not sent yet. Send now?\n\nYou can stop at any time."] =
-    "Hardcover: чтение с %1 ещё не отправлено. Отправить сейчас?\n\nОстановить можно в любой момент.",
+  ["Hardcover: %1 waiting to send. Send now?\n\nYou can stop at any time."] =
+    "Hardcover: к отправке %1. Отправить сейчас?\n\nОстановить можно в любой момент.",
   ["In a week"] = "Через неделю",
 
   -- history
@@ -63,8 +63,9 @@ return {
   ["Remind to sync after, days"] = "Напоминать о синхронизации через, дней",
 
   -- reminder on book close
-  ["Hardcover: reading since %1 is not sent yet. Turn on Wi-Fi and tap «Sync now» in the Hardcover menu."] =
-    "Hardcover: чтение с %1 ещё не отправлено. Включи Wi-Fi и нажми «Синхронизировать» в меню Hardcover.",
+  ["Hardcover: %1 waiting to send. Turn on Wi-Fi and tap «Sync now» in the Hardcover menu."] =
+    "Hardcover: к отправке %1. Включи Wi-Fi и нажми «Синхронизировать» в меню Hardcover.",
+  ["changes"] = "изменения",
   ["Hardcover sign-in ends %1. Sync before then, or you will have to sign in again. Your reading will not be lost."] =
     "%1 закончится вход в Hardcover. Синхронизируйся до этой даты, иначе придётся войти заново. Чтение не пропадёт.",
 
@@ -138,8 +139,7 @@ return {
   -- sync
   ["Nothing to send: everything is already on Hardcover."] = "Отправлять нечего: всё уже на Hardcover.",
   ["Hardcover: %1 waiting to send. Send?\n\nYou can stop at any time."] =
-    "Hardcover: ждут отправки %1. Отправить?\n\nОстановить можно в любой момент.",
-  ["everything"] = "все записи",
+    "Hardcover: к отправке %1. Отправить?\n\nОстановить можно в любой момент.",
   ["Preparing to send…"] = "Готовим отправку…",
   ["Book %1 of %2"] = "Книга %1 из %2",
   ["Hardcover · sending"] = "Hardcover · отправка",
