@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Changed
+
+- The offer to send on a connected Wi-Fi has «In a week» instead of «Later»: the offer and the reminder on book close stay quiet for 7 days. Before, the offer came with every book opened, since the plugin loads again for each book. The sign-in expiry warning still comes.
+- Screens count reading days and books instead of records. The menu says «Sync now · 9 reading days · 1 new book», a day read in two books counts once; a book with only a status or a rating waiting counts as a book. Waiting to send, the wizard summary, the current book, the confirm box, the reminder and the sync result follow.
+- One menu item instead of two: «Waiting to send» is gone, «Sync now» opens it when something waits, and its Sync now button starts the sync. With only new books waiting, the wizard opens at once.
+- The sending screen takes the bookplate look: «Book 3 of 6» in the serif headline, the bar over all records, the book going now in italic, the note on a dropped connection as the footer.
+
 ## [0.3.1] - 2026-12-09
 
 ### Changed

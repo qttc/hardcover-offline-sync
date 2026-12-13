@@ -22,12 +22,12 @@ If your reader is always online and you want live progress on every page turn, t
 - **Volumes of one book.** A book split into several files (vol. 1, vol. 2) can be linked to one Hardcover book: pages continue across volumes, the read starts with the first volume and finishes with the last.
 - **Sign in with a code.** The reader shows a short code and a QR code; you approve it on your phone at hardcover.app/link. A personal API token works as a fallback.
 - **Current book page.** One screen for the open book: cover from KOReader's cache, status, rating, linked Hardcover book, progress in pages of the Hardcover edition, reading days and time read, what waits to be sent and when it was last sent.
-- **Waiting to send.** What the next sync will send, by book, without the network, and when the last sync was. The menu count, the book page and the wizard summary show the same numbers.
+- **Waiting to send.** What the next sync will send, by book, without the network, and when the last sync was. Sync now opens it when something waits. The menu, the book page and the wizard summary count the same reading days.
 - **Days without a new page.** A day whose progress is smaller than one page of the Hardcover edition (a long KOReader rendering mapped to a short edition) is recognised offline, not counted as waiting and mentioned only in the book's history; it would not change anything on Hardcover.
 - **Needs attention.** A list of books that could not be sent: unconfirmed matches, editions without a page count, conflicts with Hardcover, send errors.
 - **Sync prompt.** When Wi-Fi connects and there is something unsent, the plugin asks whether to send it. Nothing goes out without your confirmation, and you can stop a sync at any time.
 - **Connects on tap.** Sync now, Wizard and Sign in check for a live connection and connect Wi-Fi themselves, with no second "Turn on Wi-Fi?" question. PocketBook drops the connection in sleep while its Wi-Fi icon stays on; the plugin no longer mistakes that for Wi-Fi being off. Wi-Fi the plugin turned on is turned off again when the sync is over, and the result says so; Wi-Fi you turned on yourself stays on.
-- **Reminders.** On closing a book or waking the reader, a short message when records have waited longer than a set number of days (30 by default) or a finished book has not been sent, at most once a day. From day 150 after the last sign-in refresh it also says when the Hardcover sign-in expires (it lasts six months without a sync).
+- **Reminders.** On closing a book or waking the reader, a short message when reading has waited longer than a set number of days (30 by default) or a finished book has not been sent, at most once a day. From day 150 after the last sign-in refresh it also says when the Hardcover sign-in expires (it lasts six months without a sync).
 - **Debug journal.** An optional log of plugin events you can export and attach to a bug report. It contains no titles, tokens or file paths (see Privacy).
 - **Languages.** English and Russian, following the KOReader language setting.
 
@@ -64,8 +64,8 @@ The plugin can live next to the original hardcoverapp.koplugin: it has its own m
 ## How sync works
 
 1. While you read, KOReader records page turns in its statistics database; the plugin writes nothing on page turns.
-2. When you close a book or the reader goes to sleep, the plugin turns those statistics into reading days and adds them to its local journal, next to your status, date and rating changes. A day that does not reach a new page of the Hardcover edition is marked as such right away. Tools → Hardcover → Waiting to send shows what the next sync will send.
-3. When Wi-Fi connects, when you open a book or wake the reader with Wi-Fi on, or when you tap Sync now, it asks whether to send the unsent records.
+2. When you close a book or the reader goes to sleep, the plugin turns those statistics into reading days and adds them to its local journal, next to your status, date and rating changes. A day that does not reach a new page of the Hardcover edition is marked as such right away. Tools → Hardcover → Sync now shows what the next sync will send before it starts.
+3. When Wi-Fi connects, when you open a book or wake the reader with Wi-Fi on, or when you tap Sync now, it asks whether to send the unsent reading. «In a week» keeps it and the reminder quiet for 7 days.
 4. Records go out book by book in order, about one request per second, each with its original date. Hardcover already having the same or newer data means the record is skipped, not duplicated.
 5. Anything that fails stays in the journal and goes with the next sync; books that need a decision from you appear in Needs attention.
 
