@@ -4,9 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-13
+
 ### Changed
 
-- The offer to send on a connected Wi-Fi has «In a week» instead of «Later»: the offer and the reminder on book close stay quiet for 7 days. Before, the offer came with every book opened, since the plugin loads again for each book. The sign-in expiry warning still comes.
+- The offer to send on a connected Wi-Fi has «In a week» instead of «Later»: the offer and the reminder on book close stay quiet for 7 days. Before, the offer came with every book opened, since the plugin loads again for each book. A tap outside no longer closes the offer, so a stray tap does not snooze a week; a sync that goes through ends the snooze. The sign-in expiry warning still comes.
 - Screens count reading days and books instead of records. The menu says «Sync now · 9 reading days · 1 new book», a day read in two books counts once; a book with only a status or a rating waiting counts as a book. Waiting to send, the wizard summary, the current book, the confirm box, the reminder and the sync result follow.
 - One menu item instead of two: «Waiting to send» is gone, «Sync now» opens it when something waits, and its Sync now button starts the sync. With only new books waiting, the wizard opens at once.
 - The sending screen takes the bookplate look: «Book 3 of 6» in the serif headline, the bar over all records, the book going now in italic, the note on a dropped connection as the footer.
@@ -108,5 +110,6 @@ First version of Hardcover Offline Sync as its own plugin, built on hardcoverapp
 
 Versions before 0.1.0 belong to the original plugin; see the [hardcoverapp.koplugin changelog](https://github.com/Billiam/hardcoverapp.koplugin/blob/main/CHANGELOG.md).
 
-[Unreleased]: https://github.com/qttc/hardcover-offline-sync/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/qttc/hardcover-offline-sync/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/qttc/hardcover-offline-sync/compare/v0.1.0...v0.4.0
 [0.1.0]: https://github.com/qttc/hardcover-offline-sync/releases/tag/v0.1.0
