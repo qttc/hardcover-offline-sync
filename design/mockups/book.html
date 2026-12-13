@@ -65,8 +65,7 @@ const menu = (path, rows) => `<div class="tabs">${ICONS.map((d, i) => `<span cla
   <div class="menu-foot"><button class="icon-btn" data-act="back" aria-label="Back">‹</button><span>1 / 1</span><span class="tiny">22:41</span></div>`;
 
 const renderMenu = () => menu("Tools › Hardcover", [
-  { t: `Sync now · ${TOTAL} to send`, act: "go:2" },
-  { t: `Waiting to send · ${TOTAL}`, arrow: true, act: "go:2" },
+  { t: "Sync now · 8 reading days", act: "go:2" },
   { t: "Needs attention (1)", arrow: true },
   { t: "Current book: Gardens of the Moon", arrow: true, act: "go:1" },
   { t: "Wizard" },

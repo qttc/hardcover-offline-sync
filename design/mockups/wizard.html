@@ -117,11 +117,9 @@ function renderSummary() {
   </div>` + buttons([["Back", "prev"], [`Send ${plural(ok.length, "book", "books")}`, "next", "primary", !ok.length]]);
 }
 
+// The drawn look is in bookplate.html (Sending); this one keeps the flow clickable.
 const renderSending = () => sending({
-  head: "46 of 80", pct: 58,
-  sub: "Unsent records stay in the journal until the next sync.",
-  rows: BOOKS.map((b, i) => [b.title, plural(b.days + 3, "record", "records"),
-    i < 3 ? "sent" : i === 3 ? "sending" : "waiting to send"]),
+  head: `Book 4 of ${BOOKS.length}`, pct: 58, sub: BOOKS[3].title, rows: [],
 });
 
 Kit.start({

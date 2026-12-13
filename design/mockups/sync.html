@@ -88,8 +88,7 @@ const renderMain = () => menu("Tools", [
 ], false);
 
 const renderHardcover = () => menu("Tools › Hardcover", [
-  { t: `Sync now · ${TOTAL} to send`, act: "go:3" },
-  { t: `Waiting to send · ${TOTAL}`, arrow: true, act: "link:book.html" },
+  { t: "Sync now · 8 reading days", act: "link:book.html" },
   { t: `Needs attention (${ATTENTION.length})`, arrow: true, act: "go:6" },
   { t: "Current book: Gardens of the Moon", arrow: true, act: "link:book.html" },
   { t: "Wizard", act: "link:wizard.html" },
@@ -122,13 +121,12 @@ function readerPage() {
 }
 
 const renderConfirm = () => readerPage() + overlay(dialog("",
-  `<p class="dialog-text">Hardcover: ${records(TOTAL)} for ${plural(RUN.length, "book", "books")}. Send?<br><br>You can stop at any time.</p>`,
-  buttons([["Later", "close"], ["Send", "next", "primary"]])));
+  `<p class="dialog-text">Hardcover: 8 reading days waiting to send. Send now?<br><br>You can stop at any time.</p>`,
+  buttons([["In a week", "close"], ["Send", "next", "primary"]])));
 
+// The drawn look is in bookplate.html (Sending); this one keeps the flow clickable.
 const renderSending = () => sending({
-  head: `30 of ${TOTAL}`, pct: 52,
-  sub: "Unsent records stay in the journal until the next sync.",
-  rows: RUN.map(([t, total], i) => [t, records(total), i < 2 ? "sent" : i === 2 ? "sending" : "waiting to send"]),
+  head: `Book 3 of ${RUN.length}`, pct: 52, sub: RUN[2][0], rows: [],
 });
 
 const renderResult = () => titlebar("Sync", "12.01, 14:33", { back: false }) + `
@@ -203,7 +201,7 @@ Kit.start({
     confirm: [
       "The prompt appears on NetworkConnected when there is something unsent. Wi-Fi turned on outside KOReader fires no event, so the same check runs on wake from sleep and on opening a book.",
       "Sync now shows the same prompt. The wizard opens instead only when there are new books.",
-      "Later loses nothing: the records stay in the journal on the reader.",
+      "In a week loses nothing: the reading stays in the journal on the reader. The offer and the reminder on book close keep quiet for 7 days, a sync that goes through ends that. The box cannot be closed by a tap outside: KOReader treats that tap as the left button.",
     ],
     sending: [
       "By book, and within a book strictly in order: status, reading, days in ascending order, rating, quotes. At 1 request per second, 58 records take about a minute.",
