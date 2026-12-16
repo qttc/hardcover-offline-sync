@@ -33,7 +33,7 @@ If your reader is always online and you want live progress on every page turn, t
 
 ## Screenshots
 
-Screens from the design mockups at PocketBook 634 resolution, with the plugin's English strings as of 0.3.1. Fonts and spacing on the device may differ slightly; photos from a device will replace them.
+Screens from the design mockups at PocketBook 634 resolution, with the plugin's English strings as of 0.4.0. Fonts and spacing on the device may differ slightly; photos from a device will replace them.
 
 | First sync | Book card | Summary |
 |---|---|---|
