@@ -25,7 +25,9 @@ return {
   ["Not saved"] = "Не сохранено",
   ["Hardcover: %1 waiting to send. Send now?\n\nYou can stop at any time."] =
     "Hardcover: к отправке %1. Отправить сейчас?\n\nОстановить можно в любой момент.",
-  ["In a week"] = "Через неделю",
+  ["Not now"] = "Не сейчас",
+  ["You finished a book. Send it to Hardcover?"] = "Книга дочитана. Отправить в Hardcover?",
+  ["Wi-Fi turns on only for the sync."] = "Wi-Fi включится только на время отправки.",
 
   -- history
   ["Reading dates"] = "Даты чтения",
@@ -131,6 +133,7 @@ return {
   ["Later"] = "Позже",
   ["Start"] = "Начать",
   ["To summary"] = "К сводке",
+  ["Yes, this book"] = "Да, это она",
   ["skipped"] = "пропущена",
   ["undecided"] = "не решено",
   ["Send"] = "Отправить",
@@ -232,6 +235,7 @@ return {
   ["Could not write %1"] = "Не удалось записать %1",
   ["Version %1"] = "Версия %1",
   ["Wi-Fi was on for the sync and is off again."] = "Wi-Fi включил на время отправки и снова выключил.",
+  ["Wi-Fi was on before the sync and stays on."] = "Wi-Fi оставил включённым, как было.",
 
   -- bookplate screens: sync result, current book, waiting to send, wizard start and summary
   ["Hardcover · last sync %1"] = "Hardcover · синхронизация %1",

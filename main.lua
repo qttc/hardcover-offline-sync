@@ -33,6 +33,9 @@ local HardcoverApp = WidgetContainer:extend {
 
 local HIGHLIGHT_MENU_NAME = "13_0_make_hardcoveroffline_highlight_item"
 
+-- Settings key: a finished book waits. Read on every book opened offline, where a journal query would cost.
+local FINISH_WAITING = "finish_waiting"
+
 function HardcoverApp:init()
   local started = time.now()
   self.settings = HardcoverSettings:new(
@@ -64,6 +67,10 @@ function HardcoverApp:init()
   self.ui.menu:registerToMainMenu(self)
   Log.event("init", { ms = time.to_ms(time.since(started)), lang = G_reader_settings:readSetting("language") or "en",
     version = table.concat(require("hardcoveroffline/lib/version"), ".") })
+  -- The file manager opens after a book closes and sends no onReaderReady.
+  if not self.ui.document and self.settings:readSetting(FINISH_WAITING) then
+    UIManager:nextTick(function() return self.ui and self:offerSync() end)
+  end
 end
 
 -- A rejected JWT gets one refresh first; only a dead refresh chain (invalid_grant) forgets the account, then the
@@ -137,26 +144,36 @@ function HardcoverApp:runSync(services, opts)
 end
 
 -- Wi-Fi turned on outside KOReader sends no event, so open, resume and connect all ask; once per instance, and
--- not at all for a week after «In a week»: the plugin loads again for every book and would ask on each.
+-- not again that day after an answer: the plugin loads again for every book and would ask on each.
+-- A finished book is offered without Wi-Fi too: the yes turns it on.
 -- The ask reads the local journal only: no request goes out before the user agrees.
 function HardcoverApp:offerSync()
-  if self.sync_offered or not NetworkMgr:isConnected() or not Token:get() then
+  local connected, finish_waiting = NetworkMgr:isConnected(), self.settings:readSetting(FINISH_WAITING)
+  if self.sync_offered or not (connected or finish_waiting) or not Token:get() then
     return
   end
   local store, Reminder = self.settings:store(), require("hardcoveroffline/lib/reminder")
-  if Reminder.snoozed(store) or store:pendingCount() == 0 then
+  local pending = store:pendingSince()
+  if finish_waiting and not pending.finished then
+    self.settings:updateSetting(FINISH_WAITING, false)
+  end
+  if Reminder.snoozed(store) or store:pendingCount() == 0 or not (connected or pending.finished) then
     return
   end
   self.sync_offered = true
-  UIManager:show(ConfirmBox:new {
-    text = T(_("Hardcover: %1 waiting to send. Send now?\n\nYou can stop at any time."),
-      Reminder.what(store:pendingSince().days)),
-    -- Not dismissable: KOReader calls cancel_callback on a tap outside too, and a stray tap would snooze a week.
-    ok_text = _("Send"), cancel_text = _("In a week"), dismissable = false,
+  local text = T(_("Hardcover: %1 waiting to send. Send now?\n\nYou can stop at any time."),
+    Reminder.what(pending.days))
+  if pending.finished then
+    text = _("You finished a book. Send it to Hardcover?")
+      .. (connected and "" or "\n\n" .. _("Wi-Fi turns on only for the sync."))
+  end
+  UIManager:show(ConfirmBox:new { text = text, ok_text = _("Send"), cancel_text = _("Not now"),
     ok_callback = function()
-      Trapper:wrap(function() self:runSync(self:syncServices(), { agreed = true }) end)
+      -- A sync that goes through ends the snooze; one that fails must not ask again on every book opened.
+      Reminder.snooze(store)
+      self:withNetwork(function(services) self:runSync(services, { agreed = true }) end)
     end,
-    cancel_callback = function() Reminder.snooze(store) end,
+    cancel_callback = function() Reminder.snooze(store) end, -- KOReader calls it on a tap outside too
   })
 end
 
@@ -197,6 +214,11 @@ function HardcoverApp:openBookCard(on_saved)
   if not book_id then
     return
   end
+  -- The first plan would take a book finished before it as its baseline and never send Read.
+  local store, summary = self.settings:store(), self.ui.doc_settings:readSetting("summary")
+  if summary and not store:book(book_id).sidecar_status then
+    store:setSidecarStatus(book_id, summary.status)
+  end
   self:withNetwork(function(services)
     local item = services.store:planItem(book_id)
     if not (item and item.candidates) and not services.store:activeLink(book_id) then
@@ -220,8 +242,8 @@ function HardcoverApp:onReaderReady()
 end
 
 function HardcoverApp:onResume()
-  self:offerSync()
   self:remind()
+  self:offerSync()
 end
 
 function HardcoverApp:onNetworkConnected()
@@ -255,6 +277,21 @@ function HardcoverApp:onCloseDocument()
   self:remind()
 end
 
+-- KOReader marks a book finished in the sidecar without an event. The next plan would notice, but the user is asked
+-- to send right after the last page, so the status is queued now.
+function HardcoverApp:recordFinish(store, book, days)
+  local summary = self.ui.doc_settings:readSetting("summary")
+  -- No sidecar status seen yet: the first plan only takes it as the baseline.
+  if not summary or summary.status ~= "complete" or not book.sidecar_status or book.sidecar_status == "complete" then
+    return
+  end
+  local Planner = require("hardcoveroffline/lib/sync/planner")
+  Planner:new({ store = store, api = Api }):followSidecar({ id = book.id, status = summary.status },
+    store:planItem(book.id) or {}, store:activeLink(book.id), days)
+  store:meta("sync_snoozed_until", 0) -- «Not now» was about the reading before the finish
+  self.settings:updateSetting(FINISH_WAITING, true)
+end
+
 -- Days are copied from statistics, so a reset or disabled statistics plugin later loses nothing.
 function HardcoverApp:recordDays(on)
   local md5 = self.ui.doc_settings and self.ui.doc_settings:readSetting("partial_md5_checksum")
@@ -264,6 +301,7 @@ function HardcoverApp:recordDays(on)
     local started, days = time.now(), {}
     local ok, err = pcall(store.transaction, store, function()
       days = require("hardcoveroffline/lib/sources/koreader"):deriveDays(md5, self.ui)
+      self:recordFinish(store, book, days)
     end)
     if not ok then
       logger.warn("Hardcover: deriveDays failed", err)
@@ -278,9 +316,12 @@ end
 -- Shown on the next tick: the file manager opens after the close and would cover a message shown now.
 function HardcoverApp:remind()
   local started = time.now()
-  local ok, text = pcall(require("hardcoveroffline/lib/reminder").due, self.settings:store(), Token)
+  local ok, text, finished = pcall(require("hardcoveroffline/lib/reminder").due, self.settings:store(), Token)
   if not ok then
     return Log.event("error", { where = "reminder", message = tostring(text):sub(1, 200) })
+  end
+  if finished then
+    self.settings:updateSetting(FINISH_WAITING, true)
   end
   if text then
     Log.event("reminder", { ms = time.to_ms(time.since(started)) })

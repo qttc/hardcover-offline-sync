@@ -26,14 +26,16 @@ function SyncResult.case(result, books, conflicts)
   return #books > FEW and "huge" or "few"
 end
 
--- Only the lines that say something: a count of 0 is left out.
-function SyncResult.footerLines(result, wifi_off)
+-- Only the lines that say something: a count of 0 is left out, and so is Wi-Fi after a dropped connection.
+function SyncResult.footerLines(result, wifi)
   local lines = {}
   if result.skipped > 0 then
     table.insert(lines, _("Some of it was already on Hardcover and was left as is."))
   end
-  if wifi_off then
+  if wifi == "off" then
     table.insert(lines, _("Wi-Fi was on for the sync and is off again."))
+  elseif wifi == "on" then
+    table.insert(lines, _("Wi-Fi was on before the sync and stays on."))
   end
   return lines
 end
@@ -284,7 +286,8 @@ function SyncResult:buttons(case)
   return { row }
 end
 
--- o: store, result (the engine's, with run_id), wifi_off, stopped, on_close, on_attention.
+-- o: store, result (the engine's, with run_id), wifi ("off" by the plugin, "on" as before), stopped, on_close,
+-- on_attention.
 function SyncResult.page(o)
   local started = Log.now()
   local self = setmetatable(o, { __index = SyncResult })
@@ -301,7 +304,7 @@ function SyncResult.page(o)
   self.waiting = case == "interrupted" and o.store:pendingSummary() or nil
   local data_ms = Log.since(started)
   local page = Plate.page { title = _("Sync"), body = self[case](self), buttons = self:buttons(case),
-    footer = Plate.footer(SyncResult.footerLines(o.result, o.wifi_off), self.width), close_callback = o.on_close }
+    footer = Plate.footer(SyncResult.footerLines(o.result, o.wifi), self.width), close_callback = o.on_close }
   local ms = Log.since(started)
   Log.event("sync_result", { run_id = run_id, case = case, books = #self.books, data_ms = data_ms,
     build_ms = ms - data_ms, ms = ms })

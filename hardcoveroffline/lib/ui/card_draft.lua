@@ -74,12 +74,13 @@ function CardDraft.rateable(status)
   return status == STATUS.FINISHED or status == STATUS.DNF
 end
 
--- A title match needs the user's confirmation (a pick of it in the book chooser); ISBN, Hardcover id and a manual pick
--- do not.
+-- A title match needs the user's confirmation («Yes, this book» or a pick in the chooser); ISBN, Hardcover id and
+-- a manual pick do not.
 local function matchOf(candidate, method)
   return { hc_book_id = candidate.hc_book_id, hc_edition_id = candidate.hc_edition_id,
-    edition_pages = candidate.edition_pages, method = method, confirmed = method ~= "title",
-    title = candidate.title, year = candidate.release_year }
+    edition_pages = candidate.edition_pages, method = method,
+    confirmed = candidate.confirmed or method ~= "title", title = candidate.title, year = candidate.release_year,
+    edition = candidate.edition }
 end
 
 -- Links made before the title column show the title of the candidate with the same book id.
@@ -143,15 +144,39 @@ function CardDraft.pickerCandidates(draft)
   return list
 end
 
+-- Until «Next» there is no link: the book and the edition on the card are kept as the first candidate, so a closed
+-- wizard opens with them. A book not matched before is «matched» now: the next sync shows its card, not a new search.
+local function keepPick(item, link)
+  local pick, candidates = {}, {}
+  for _i, candidate in ipairs(item.candidates or {}) do
+    if candidate.hc_book_id == link.hc_book_id then
+      pick = copy(candidate)
+    else
+      table.insert(candidates, candidate)
+    end
+  end
+  pick.hc_book_id, pick.hc_edition_id, pick.edition_pages = link.hc_book_id, link.hc_edition_id, link.edition_pages
+  pick.title, pick.release_year, pick.edition = link.title, link.year, link.edition
+  pick.method, pick.confirmed = link.method, link.confirmed
+  table.insert(candidates, 1, pick)
+  item.candidates = candidates
+  if item.state == "new" or item.state == "unlinked" then
+    item.state = "matched"
+  end
+end
+
 function CardDraft.save(store, draft)
   local item = draft.item
+  if draft.link and not draft.linked then
+    keepPick(item, draft.link)
+  end
   item.status, item.started_at, item.finished_at = draft.status, draft.started_at, draft.finished_at
   item.rating, item.daily = draft.rating, draft.daily
   item.volume_of = draft.volume_of == false and NOT_VOLUME or draft.volume_of
   store:savePlanItem(item)
 end
 
--- The chooser «Next» opens while the card cannot go on: an unconfirmed match first, then a missing status.
+-- What the card still lacks: the yes to an unconfirmed match first, then a status.
 function CardDraft.missingStep(draft)
   local link = draft.link
   if link and not link.confirmed then

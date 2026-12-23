@@ -365,16 +365,14 @@ describe("Reminder on book close", function()
     Env.reset()
   end)
 
-  it("reminds once a day about a finished book waiting, with the sign-in expiry from day 150", function()
+  it("warns once a day about the sign-in expiry; the finished book is left to the offer", function()
     local book, book_id = decidedBook()
-    local now = os.time()
-    settingsWith({ oauth = { access = "a", refresh = "r", refresh_issued_at = now - 151 * DAY } })
+    local values = { oauth = { access = "a", refresh = "r", refresh_issued_at = os.time() - 151 * DAY } }
     local since = Store:pendingSince()
     expect.eq(since.records, Store:pendingCount())
     expect.eq(since.finished, true, "the decided Read status waits")
     local app = Ui.app(App.services())
-    app.settings, app.ui = settingsWith({ oauth = { access = "a", refresh = "r", refresh_issued_at = now - 151 * DAY } }),
-      readerUi(book)
+    app.settings, app.ui = settingsWith(values), readerUi(book)
     local shown
     UIManager.nextTick = function(_, fn) shown = fn end
     app:onCloseDocument()
@@ -382,8 +380,8 @@ describe("Reminder on book close", function()
     expect.ok(shown, "a reminder is due")
     shown()
     local text = Ui.lastWith("text").text
-    expect.ok(text:find("reading days waiting to send", 1, true), text)
-    expect.ok(text:find("Hardcover sign-in ends", 1, true), text)
+    expect.ok(text:find("^Hardcover sign%-in ends"), text)
+    expect.eq(values.finish_waiting, true, "the next screen offers to send the finished book")
     expect.eq(Reminder.due(Store, Token), nil, "once a day")
     expect.ok(Store:bookPending(book_id).records > 0)
   end)
@@ -414,7 +412,7 @@ describe("Sleep with the book open", function()
     Env.reset()
   end)
 
-  it("records the days on sleep and reminds on wake", function()
+  it("records the days on sleep and offers the finished book on wake", function()
     local book = decidedBook()
     local function dayCount()
       return Store.queryRow("SELECT count(*) AS n FROM action WHERE type = 'day'").n
@@ -424,16 +422,15 @@ describe("Sleep with the book open", function()
       total_pages = 100 } })
     local app = Ui.app(App.services())
     app.settings, app.ui = settingsWith({ oauth = { access = "a", refresh = "r" } }), readerUi(book)
-    app.engine = false -- no sync ran in this session
+    app.engine, app.sync_offered = false, false -- no sync ran in this session
 
     app:onSuspend()
 
     expect.eq(dayCount(), before + 1, "today's reading is in the journal without closing the book")
-    local shown
-    UIManager.nextTick = function(_, fn) shown = fn end
+    Env.connected = false
     app:onResume()
-    UIManager.nextTick = function() end
-    expect.ok(shown, "the reminder about the finished book comes on wake")
+    local box = Ui.lastWith("ok_callback")
+    expect.eq(box and box.text, "You finished a book. Send it to Hardcover?\n\nWi-Fi turns on only for the sync.")
   end)
 end)
 
@@ -464,6 +461,60 @@ describe("Wi-Fi turned on for a sync", function()
   end)
 end)
 
+describe("«Yes, this book» on a match by title", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  local function cardOf(book, on_next)
+    local CardDraft = require("hardcoveroffline/lib/ui/card_draft")
+    local local_book = Store:bookByMd5(book.md5)
+    return { store = Store, book = local_book, draft = CardDraft.load(Store, local_book),
+      rebuild = function() end, next = on_next }
+  end
+
+  it("goes straight on, and a wizard closed after it opens with the book confirmed", function()
+    local book = Fixtures.book(1)
+    App.device({ book })
+    require("hardcoveroffline/lib/sources/koreader"):scanBooks()
+    local id = Store:bookByMd5(book.md5).id
+    Store:savePlanItem({ book_id = id, state = "unlinked", suggest_status = HARDCOVER.STATUS.READING, candidates = {
+      { hc_book_id = 100, title = "Another", method = "title" },
+      { hc_book_id = 101, title = book.title, method = "title" } } })
+    local moved = 0
+    local card = cardOf(book, function() moved = moved + 1 end)
+    expect.eq(card.draft.link.confirmed, false, "a title match asks")
+    local shown_id = card.draft.link.hc_book_id
+
+    Ui.load().match_pickers.confirm(card)
+
+    expect.eq(moved, 1, "one tap, the next card")
+    local reopened = cardOf(book).draft
+    expect.eq(reopened.link.hc_book_id, shown_id)
+    expect.eq(reopened.link.confirmed, true)
+    expect.eq(#reopened.item.candidates, 2, "the other candidate stays in the chooser")
+  end)
+
+  it("another book on the same Hardcover book: «No» stays on the card, «Yes» joins the volumes", function()
+    local vol1, vol2 = Fixtures.book(1), Fixtures.book(2)
+    App.device({ vol1, vol2 })
+    App.wizard(Fake:new(Fixtures.catalog({ vol1 })), Fixtures.confirmAll)
+    local id1, id2 = Store:bookByMd5(vol1.md5).id, Store:bookByMd5(vol2.md5).id
+    Store:savePlanItem({ book_id = id2, state = "matched", suggest_status = HARDCOVER.STATUS.READING, candidates = {
+      { hc_book_id = Store:activeLink(id1).hc_book_id, title = vol1.title, method = "title" } } })
+    local moved = 0
+    local card = cardOf(vol2, function() moved = moved + 1 end)
+    Ui.load().match_pickers.confirm(card)
+    expect.eq(cardOf(vol2).draft.link.confirmed, false, "nothing is saved before the answer")
+    local box = Ui.lastWith("ok_callback")
+    box.cancel_callback()
+    expect.eq(moved, 0, "a wrong match can still be changed")
+    box.ok_callback()
+    expect.eq(moved, 1)
+    expect.eq(card.draft.volume_of, id1)
+  end)
+end)
+
 describe("Reading days in the counts", function()
   before_each(function()
     Env.reset()
@@ -490,28 +541,83 @@ describe("Offer to send when Wi-Fi is on", function()
     Env.reset()
   end)
 
-  it("«In a week» keeps the offer and the close reminder quiet for 7 days, on every book opened", function()
+  -- The stub widget base answers any field with a function: a fresh instance has no offer yet.
+  local function start(values, ui)
+    local app = Ui.app(App.services())
+    app.settings, app.ui, app.sync_offered = settingsWith(values), ui or {}, false
+    Ui.shown = {}
+    return app
+  end
+
+  local function offered(values)
+    start(values):offerSync()
+    return Ui.lastWith("ok_callback")
+  end
+
+  it("«Not now» keeps the offer and the close reminder quiet until tomorrow, on every book opened", function()
     decidedBook()
     Env.connected = true
-    local function opened()
-      local app = Ui.app(App.services())
-      -- The stub widget base answers any field with a function: a fresh instance has no offer yet.
-      app.settings, app.sync_offered = settingsWith({ token = "t" }), false
-      Ui.shown = {}
-      app:offerSync()
-      return Ui.lastWith("ok_callback")
-    end
-    local box = opened()
+    local box = offered({ token = "t" })
     expect.ok(box, "something waits: the offer comes")
-    expect.eq(box.cancel_text, "In a week")
-    expect.ok(box.text:find("^Hardcover: %d+ reading days waiting to send%. Send now%?"), box.text)
-    expect.eq(box.dismissable, false, "a tap outside calls cancel_callback in KOReader: it must not snooze")
+    expect.eq(box.cancel_text, "Not now")
+    expect.eq(box.text, "You finished a book. Send it to Hardcover?")
     box.cancel_callback()
-    expect.eq(opened(), nil, "the next book opened asks nothing")
+    expect.eq(offered({ token = "t" }), nil, "the next book opened asks nothing")
     Store:meta("reminder_checked_on", "")
     expect.eq(Reminder.due(Store, Token), nil, "the reminder on close is quiet too")
-    Env.clock.now = Env.clock.now + 7 * DAY
-    expect.ok(opened(), "a week later the offer is back")
+    Env.clock.now = Env.clock.now + DAY
+    expect.ok(offered({ token = "t" }), "the next day the offer is back")
+  end)
+
+  it("a book finished offline is queued on close and offered by the file manager; the yes turns Wi-Fi on", function()
+    local book = Fixtures.book(1, { final_pct = 0.6, status = "reading" })
+    App.device({ book })
+    App.wizard(Fake:new(Fixtures.catalog({ book })), Fixtures.confirmAll)
+    App.sync(Fake:new(Fixtures.catalog({ book })))
+    expect.ok(not Store:pendingSince().finished, "reading so far")
+    local ui, values = readerUi(book), { token = "t" }
+    ui.doc_settings = { readSetting = function(_, key)
+      return key == "summary" and { status = "complete" } or key == "partial_md5_checksum" and book.md5 or nil
+    end }
+    Env.connected = false
+    Reminder.snooze(Store)
+
+    start(values, ui):onCloseDocument()
+
+    expect.eq(Reminder.snoozed(Store), false, "«Not now» said earlier that day does not hide the finish")
+    expect.eq(Store:pendingSince().finished, true, "Read waits")
+    expect.eq(values.finish_waiting, true)
+    local records = Store:pendingCount()
+    start(values, ui):onCloseDocument()
+    expect.eq(Store:pendingCount(), records, "queued once")
+
+    _G.G_reader_settings = { isTrue = function() return false end }
+    local app = start(values)
+    local agreed
+    app.runSync = function(_, _, opts) agreed = opts.agreed end
+    app:offerSync()
+    Ui.lastWith("ok_callback").ok_callback()
+    expect.eq(agreed, true, "sends without asking again")
+    expect.eq(Env.connected, true, "Wi-Fi was turned on")
+    require("hardcoveroffline/lib/auto_wifi").turned_on = false
+    _G.G_reader_settings = nil
+  end)
+
+  it("a record left in sending by a crash is offered: only a run settles it", function()
+    decidedBook()
+    Env.connected = true
+    Store.queryRow("UPDATE action SET state = 'sending' RETURNING id")
+    expect.eq(Store:pendingSince().records, 0)
+    expect.ok(offered({ token = "t" }))
+  end)
+
+  it("offline without a finished book asks nothing and forgets a finish already sent", function()
+    local book = decidedBook()
+    App.sync(Fake:new(Fixtures.catalog({ book })))
+    Env.connected = false
+    local values = { token = "t", finish_waiting = true }
+    expect.eq(offered(values), nil)
+    expect.eq(values.finish_waiting, false)
   end)
 
   it("a sync that went through ends the snooze: what is read after it is offered again", function()

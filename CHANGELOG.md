@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-23
+
+### Added
+
+- A finished book is offered for sending right after it closes: «You finished a book. Send it to Hardcover?». It works without Wi-Fi, Send turns it on. Before, the plugin learned that a book was finished only at the next sync.
+- The sync result says when Wi-Fi was on before the sync and stays on.
+
+### Changed
+
+- «Not now» instead of «In a week» on the offer to send: the offer and the reminder stay quiet until tomorrow. A tap outside the box means the same. A week chosen in 0.4.0 no longer holds.
+- A finished book no longer brings the reminder message, the offer replaces it.
+
+### Fixed
+
+- Book card: with a match by title the button said «Next» or «To summary» but opened the book chooser, so the card looked stuck. Now it says «Yes, this book», confirms the match and goes on.
+- A book not linked yet keeps the match and the edition picked on its card when the wizard closes before the card is done.
+- «No» to the question about volumes stays on the card, where another book can be picked.
+
 ## [0.4.0] - 2026-12-13
 
 ### Changed

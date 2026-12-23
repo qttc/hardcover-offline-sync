@@ -57,7 +57,8 @@ const Card = (() => {
   function card(b, s, i, total) {
     return titlebar(`Book ${i + 1} of ${total}`, "", { back: false, left: true }) + `
     <div class="body flush">${header(b, s)}${rows(b, s)}</div>`
-      + buttons([["Skip", "skip"], ["Back", "prev", "", i === 0], [i === total - 1 ? "To summary" : "Next", "next", "primary"]]);
+      + buttons([["Skip", "skip"], ["Back", "prev", "", i === 0], needsConfirm(b, s) ? ["Yes, this book", "confirm", "primary"]
+        : [i === total - 1 ? "To summary" : "Next", "next", "primary"]]);
   }
 
   // Menu-style chooser: large rows, the current value marked ✓, Back via the title bar ‹.
@@ -102,6 +103,7 @@ const Card = (() => {
       case "pick-volume": Kit.state.sub = "volumes"; break;
       case "volumes-yes": s.volume = true; s.confirmed = true; Kit.state.sub = null; break;
       case "volumes-no": s.confirmed = true; Kit.state.sub = null; break;
+      case "confirm": s.confirmed = true; Kit.move(1); break;
       case "skip": s.skip = true; Kit.move(1); break;
       case "rate": s.rating = +arg; Kit.state.sub = null; break;
       case "noop": break;

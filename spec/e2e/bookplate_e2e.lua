@@ -193,9 +193,10 @@ describe("Run outcome and the result look", function()
     Ui.load()
     local SyncResult = require("hardcoveroffline/lib/ui/sync_result")
     local quiet = { sent = 1, skipped = 0, failed = 0, errors = {} }
-    expect.same(SyncResult.footerLines(quiet, false), {})
-    expect.same(SyncResult.footerLines({ sent = 1, skipped = 3, failed = 0, errors = {} }, true), {
+    expect.same(SyncResult.footerLines(quiet, nil), {})
+    expect.same(SyncResult.footerLines({ sent = 1, skipped = 3, failed = 0, errors = {} }, "off"), {
       "Some of it was already on Hardcover and was left as is.", "Wi-Fi was on for the sync and is off again." })
+    expect.same(SyncResult.footerLines(quiet, "on"), { "Wi-Fi was on before the sync and stays on." })
     expect.eq(SyncResult.case(quiet, {}, 1), "interrupted", "a conflict for the user wins")
     expect.eq(SyncResult.case(quiet, {}, 0), "few", "nothing new went out")
   end)

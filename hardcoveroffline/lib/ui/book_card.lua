@@ -130,11 +130,11 @@ function BookCard:addRows(width)
   end
 end
 
--- «Next» is never a dead button: while the card cannot go on it opens the chooser that is missing.
+-- «Next» is never a dead button: it confirms a match by title (and says so), without a status it opens its chooser.
 function BookCard:next()
   local missing = CardDraft.missingStep(self.draft)
-  if missing == "book" and self.editable then
-    MatchPickers.pickBook(self)
+  if missing == "book" then
+    MatchPickers.confirm(self)
   elseif missing == "status" then
     CardChoosers.status(self)
   elseif not missing then
@@ -150,7 +150,9 @@ function BookCard:navRow()
   if self.on_prev then
     table.insert(row, { text = _("Back"), enabled = self.index > 1, callback = function() self.on_prev(self) end })
   end
-  table.insert(row, { text = self.next_text or _("Next"), callback = function() self:next() end })
+  local confirms = CardDraft.missingStep(self.draft) == "book"
+  table.insert(row, { text = confirms and _("Yes, this book") or self.next_text or _("Next"),
+    callback = function() self:next() end })
   return row
 end
 

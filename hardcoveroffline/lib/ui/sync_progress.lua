@@ -1,6 +1,7 @@
 local ConfirmBox = require("ui/widget/confirmbox")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local InfoMessage = require("ui/widget/infomessage")
+local NetworkMgr = require("ui/network/manager")
 local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
@@ -121,8 +122,8 @@ function SyncProgress:stop()
 end
 
 function SyncProgress:onDone(result)
-  local wifi_off = AutoWifi.release()
-  self:switchTo(SyncResult.page { store = self.store, result = result, wifi_off = wifi_off, stopped = self.stopping,
+  local wifi = AutoWifi.release() and "off" or NetworkMgr:isConnected() and "on" or nil
+  self:switchTo(SyncResult.page { store = self.store, result = result, wifi = wifi, stopped = self.stopping,
     on_close = function() self:close() end,
     on_attention = function()
       self:close()

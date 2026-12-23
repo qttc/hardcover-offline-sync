@@ -44,6 +44,7 @@ function Ui.load()
         menu = require("hardcoveroffline/lib/ui/hardcover_menu"),
         book_page = require("hardcoveroffline/lib/ui/book_page"),
         pending = require("hardcoveroffline/lib/ui/pending"),
+        match_pickers = require("hardcoveroffline/lib/ui/match_pickers"),
       }
     end)
     table.remove(searchers)

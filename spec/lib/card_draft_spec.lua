@@ -69,6 +69,44 @@ describe("CardDraft", function()
     assert.is_true(CardDraft.canProceed(draft))
   end)
 
+  it("keeps a picked book and edition for the next opening, ahead of the other candidates", function()
+    local item = { book_id = 1, status = STATUS.READING, candidates = { TITLE_MATCH, ISBN_MATCH } }
+    local store = fakeStore(item)
+    local draft = CardDraft.load(store, { id = 1, md5 = "abc" })
+    CardDraft.setMatch(draft, { hc_book_id = 9, title = "Другая" }, "manual")
+    draft.link.hc_edition_id, draft.link.edition_pages = 90, 320
+
+    CardDraft.save(store, draft)
+
+    local again = load(store.saved)
+    assert.is_true(CardDraft.canProceed(again))
+    assert.are.same({ 9, 90, 320, "manual" },
+      { again.link.hc_book_id, again.link.hc_edition_id, again.link.edition_pages, again.link.method })
+    assert.are.equal(3, #store.saved.candidates)
+  end)
+
+  it("keeps an edition picked before the match is confirmed, still unconfirmed", function()
+    local store = fakeStore({ book_id = 1, status = STATUS.READING, candidates = { TITLE_MATCH } })
+    local draft = CardDraft.load(store, { id = 1, md5 = "abc" })
+    draft.link.hc_edition_id, draft.link.edition_pages = 70, 320
+
+    CardDraft.save(store, draft)
+
+    local again = load(store.saved)
+    assert.are.equal(70, again.link.hc_edition_id)
+    assert.is_false(CardDraft.canProceed(again))
+  end)
+
+  it("a pick for a book Hardcover had no match for puts it back among the cards", function()
+    local store = fakeStore({ book_id = 1, state = "unlinked", candidates = {} })
+    local draft = CardDraft.load(store, { id = 1, md5 = "abc" })
+    CardDraft.setMatch(draft, { hc_book_id = 9, title = "Другая" }, "manual")
+
+    CardDraft.save(store, draft)
+
+    assert.are.equal("matched", store.saved.state)
+  end)
+
   describe("rating", function()
     local function rated(value)
       local draft = load({ book_id = 1 })

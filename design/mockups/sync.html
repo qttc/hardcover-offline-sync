@@ -122,7 +122,7 @@ function readerPage() {
 
 const renderConfirm = () => readerPage() + overlay(dialog("",
   `<p class="dialog-text">Hardcover: 8 reading days waiting to send. Send now?<br><br>You can stop at any time.</p>`,
-  buttons([["In a week", "close"], ["Send", "next", "primary"]])));
+  buttons([["Not now", "close"], ["Send", "next", "primary"]])));
 
 // The drawn look is in bookplate.html (Sending); this one keeps the flow clickable.
 const renderSending = () => sending({
@@ -201,7 +201,8 @@ Kit.start({
     confirm: [
       "The prompt appears on NetworkConnected when there is something unsent. Wi-Fi turned on outside KOReader fires no event, so the same check runs on wake from sleep and on opening a book.",
       "Sync now shows the same prompt. The wizard opens instead only when there are new books.",
-      "In a week loses nothing: the reading stays in the journal on the reader. The offer and the reminder on book close keep quiet for 7 days, a sync that goes through ends that. The box cannot be closed by a tap outside: KOReader treats that tap as the left button.",
+      "Not now loses nothing: the reading stays in the journal on the reader. The offer and the reminder keep quiet until tomorrow, a tap outside means the same.",
+      "After a finished book closes the text is: You finished a book. Send it to Hardcover? Without Wi-Fi it adds: Wi-Fi turns on only for the sync.",
     ],
     sending: [
       "By book, and within a book strictly in order: status, reading, days in ascending order, rating, quotes. At 1 request per second, 58 records take about a minute.",
