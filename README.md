@@ -4,7 +4,7 @@ A KOReader plugin that keeps your reading history on the device and sends it to 
 
 It is built for e-readers that stay offline most of the time. On PocketBook, for example, KOReader cannot turn Wi-Fi on by itself, so plugins that send progress on every page turn quietly lose it. This plugin reads KOReader's own statistics instead and sends each reading day with its real date.
 
-Status: 0.2.0. It is in use on a PocketBook 634; other devices have not been tested yet. Reports from Kobo, Kindle and Android users are welcome.
+Status: 0.4.1. It is in use on a PocketBook 634; other devices have not been tested yet. Reports from Kobo, Kindle and Android users are welcome.
 
 ## Who it is for
 
@@ -18,7 +18,7 @@ If your reader is always online and you want live progress on every page turn, t
 
 - **Local journal.** Status changes, start and finish dates, ratings, quotes and daily progress are written to a journal on the device and stay there until Hardcover confirms them. Nothing is dropped when the network is off.
 - **Backdated daily progress.** Pages read per day come from KOReader's statistics database and go to Hardcover with their original dates, mapped to the page count of the edition you picked.
-- **First-sync wizard.** One screen per book with reading history: confirm the Hardcover book and edition, status, dates and rating, then send everything from a summary screen. Matches by ISBN can be accepted without review.
+- **First-sync wizard.** One screen per book with reading history: confirm the Hardcover book and edition, status, dates and rating, then send everything from a summary screen. A match by title takes one tap on «Yes, this book». Matches by ISBN can be accepted without review.
 - **Volumes of one book.** A book split into several files (vol. 1, vol. 2) can be linked to one Hardcover book: pages continue across volumes, the read starts with the first volume and finishes with the last.
 - **Sign in with a code.** The reader shows a short code and a QR code; you approve it on your phone at hardcover.app/link. A personal API token works as a fallback.
 - **Current book page.** One screen for the open book: cover from KOReader's cache, status, rating, linked Hardcover book, progress in pages of the Hardcover edition, reading days and time read, what waits to be sent and when it was last sent.
@@ -33,7 +33,7 @@ If your reader is always online and you want live progress on every page turn, t
 
 ## Screenshots
 
-Screens from the design mockups at PocketBook 634 resolution, with the plugin's English strings as of 0.4.0. Fonts and spacing on the device may differ slightly; photos from a device will replace them.
+Screens from the design mockups at PocketBook 634 resolution, with the plugin's English strings as of 0.4.1. Fonts and spacing on the device may differ slightly; photos from a device will replace them.
 
 | First sync | Book card | Summary |
 |---|---|---|
