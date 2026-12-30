@@ -75,6 +75,8 @@ What goes to Hardcover: the book and edition you linked, status, start and finis
 
 What stays on the device: KOReader statistics, file names and paths, the journal (`koreader/settings/hardcoveroffline.sqlite3`) and the sign-in (`koreader/settings/hardcoveroffline_settings.lua`). The plugin talks only to Hardcover; there is no analytics or other server.
 
+KOReader v2026.07.1, the version the plugin is made for, does not check the server's certificate on HTTPS requests. Someone who controls the Wi-Fi network could pose as Hardcover and read the sign-in and what is sent, so sign in and sync on a network you trust. KOReader's development version has the check; the plugin will get it with the update.
+
 The debug journal (`koreader/settings/hardcoveroffline.log`, at most 1 MB) records event names, internal ids, counts, dates, durations, states and error codes. Titles, authors, quotes, tokens and file paths are stripped before writing. It does include Hardcover book and edition ids, which identify books in the public catalog, so look through it before posting it publicly. It is on by default in 0.x builds; turn it off in Settings → Debug journal. Settings → Export debug journal copies it to `koreader/hardcoveroffline-debug.log`, where a USB connection finds it.
 
 ## Known issues
