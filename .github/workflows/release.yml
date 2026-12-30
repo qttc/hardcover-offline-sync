@@ -5,23 +5,38 @@ on:
     tags:
       - 'v*'
 
+# Third-party actions are pinned by commit: a moved tag must not change the zip users install.
+permissions:
+  contents: read
+
 jobs:
-  build:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Run Busted
+        uses: lunarmodules/busted@02f31a9c103a44e166617cfdb6ba1b8994a9c912 # v2.2.0
+
+  release:
+    needs: test
     runs-on: ubuntu-latest
 
     permissions:
       contents: write
 
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Run Busted
-        uses: lunarmodules/busted@v2.2.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Build the plugin zip
         run: sh tools/release.sh
 
       - name: Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: dist/hardcoveroffline.koplugin.zip
