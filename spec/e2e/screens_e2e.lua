@@ -556,6 +556,7 @@ describe("Wi-Fi goes off with the screen it was turned on for", function()
     require("hardcoveroffline/lib/ui/sync_progress"):new(App.services(Fake:new(Fixtures.catalog({ book })))):confirmAndRun()
     expect.eq(Env.connected, true)
     expect.ok(Ui.lastWith("ok_callback"), "the confirm box, not an error")
+    expect.eq(Ui.shown[1].text, "Preparing to send…", "a message while the plan is built")
     AutoWifi.release()
     _G.G_reader_settings = nil
   end)

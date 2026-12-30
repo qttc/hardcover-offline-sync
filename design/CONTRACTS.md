@@ -45,7 +45,7 @@ Events (who logs what):
 | `plan_build` | planner | `books`, `actions`, `review`, `attention`, `flat` (days settled flat by this build), `ms`, `err` |
 | `match` | matcher | `book_id`, `method`, `candidates` |
 | `decide` | planner | `book_id`, `status`, `hc_book_id`, `edition_id`, `volume_of`, `add_dates`, `daily`; edition taken from the shelf: `book_id`, `edition_id`, `pages`, `source=shelf` |
-| `wizard` | ui/wizard | `step` (open, card, summary, send, close), `book_id`, `index` |
+| `wizard` | ui/wizard | `step` (open, start, card, summary, send, close), `book_id`, `index`, `ms` (start, card, summary: until the screen is handed to UIManager) |
 | `sync_start` / `sync_done` | engine | `run_id`, `pending`; `sent`, `skipped`, `failed`, `interrupted`, `ms` |
 | `send` | engine | `action_id`, `type`, `key`, `book_id`, `remote_id`, `result` (sent, skipped, failed, retry), `code` |
 | `recovery` | recovery | `action_id`, `found` |

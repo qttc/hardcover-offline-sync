@@ -77,6 +77,7 @@ function Planner:followSidecar(book, item, link, days)
 end
 
 -- Days already recorded may be flat too (an edition changed, an older plugin version): each linked book is settled.
+-- Settling decodes every day of the book, so a book with nothing to settle is left alone.
 function Planner:collect()
   local books = KoreaderSource:scanBooks()
   self.items, self.links, self.flat = {}, {}, 0
@@ -88,7 +89,8 @@ function Planner:collect()
       self:followSidecar(book, item, link, days)
       self.items[book.id] = item
       if link then
-        self.flat = self.flat + (flat or FlatDays.settle(self.store, book.id))
+        self.flat = self.flat
+          + (flat or self.store:hasDaysToSettle(book.id) and FlatDays.settle(self.store, book.id) or 0)
         table.insert(self.links, { book = book, link = link })
       end
     end
@@ -168,11 +170,13 @@ end
 
 -- add_dates = false: a Read book without reads on the shelf stays as it is, its reading days do not go out.
 function Planner:skipDays(book_id)
-  for _, action in ipairs(self.store:pendingActions(book_id)) do
-    if action.type == "day" then
-      self.store:setActionState(action.id, "skipped")
+  self.store:transaction(function()
+    for _, action in ipairs(self.store:pendingActions(book_id)) do
+      if action.type == "day" then
+        self.store:setActionState(action.id, "skipped")
+      end
     end
-  end
+  end)
 end
 
 -- link.volume_of: the book is a volume of another local book; the link takes that book's edition. Returns the

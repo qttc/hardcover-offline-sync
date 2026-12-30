@@ -136,6 +136,19 @@ describe("Days without a new page", function()
     expect.eq(#App.actions("skipped", "day"), 1, "flat again")
   end)
 
+  it("a synced book is not read day by day on the next plan", function()
+    local _, api, book_id = syncedBook()
+    expect.eq(Store:hasDaysToSettle(book_id), false, "all its days went out")
+    local day_actions, read = Store.dayActions, 0
+    Store.dayActions = function(...)
+      read = read + 1
+      return day_actions(...)
+    end
+    App.services(api).planner:build()
+    Store.dayActions = day_actions
+    expect.eq(read, 0)
+  end)
+
   it("with daily = 0 are judged against the last sent day: the last day goes out with the page before it", function()
     local book, api, book_id, last = syncedBook()
     local item = Store:planItem(book_id)

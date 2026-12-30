@@ -158,6 +158,7 @@ local function foundRows(by_method)
 end
 
 function Wizard:showStart()
+  local started = Log.now()
   local width, counts = Plate.width(), self:startCounts()
   local by_status = counts.status
   local head = Plate.head({ kicker = "Hardcover · " .. (self.first_run and _("first sync") or _("new books")),
@@ -179,6 +180,7 @@ function Wizard:showStart()
       { text = _("Later"), callback = function() self:close() end },
       { text = _("Start"), primary = true, callback = function() self:showCard(1) end },
     } } })
+  Log.event("wizard", { step = "start", ms = Log.since(started) })
 end
 
 function Wizard:advance(i)
@@ -190,9 +192,8 @@ function Wizard:advance(i)
 end
 
 function Wizard:showCard(i)
-  local book = self.books[i]
+  local started, book = Log.now(), self.books[i]
   self.store:meta(CURSOR, book.id)
-  Log.event("wizard", { step = "card", book_id = book.id, index = i })
   self:switchTo(BookCard:new { store = self.store, matcher = self.matcher, book = book, index = i,
     total = #self.books, next_text = i == #self.books and _("To summary") or nil,
     close_callback = function() self:close() end,
@@ -206,6 +207,7 @@ function Wizard:showCard(i)
       self.planner:decide(book.id, CardDraft.decision(card.draft))
       self:advance(i)
     end })
+  Log.event("wizard", { step = "card", book_id = book.id, index = i, ms = Log.since(started) })
 end
 
 function Wizard:summaryRows()
@@ -227,7 +229,7 @@ end
 
 -- «Send» is the pinned primary button: as the first list row it was not recognised as an action.
 function Wizard:showSummary()
-  Log.event("wizard", { step = "summary" })
+  local started = Log.now()
   self.store:meta(CURSOR, "") -- the review reached its end: the next one starts from the first card
   local width = Plate.width()
   local rows, counts = self:summaryRows()
@@ -255,6 +257,7 @@ function Wizard:showSummary()
       { text = T(_("Send %1"), _.plural(count, "%1 book", "%1 books")), enabled = count > 0, primary = true,
         callback = function() self:send() end },
     } } })
+  Log.event("wizard", { step = "summary", ms = Log.since(started) })
 end
 
 function Wizard:send()

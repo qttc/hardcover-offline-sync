@@ -66,6 +66,14 @@ function Actions:setActionState(action_id, state)
   end
 end
 
+-- Only a waiting day or one settled flat can change in FlatDays.settle.
+function Actions:hasDaysToSettle(book_id)
+  return self.queryRow([[
+    SELECT 1 AS found FROM action WHERE book_id = ? AND state IN ('pending', 'skipped') AND type = 'day'
+      AND (state = 'pending' OR last_error = 'flat') LIMIT 1
+  ]], book_id) ~= nil
+end
+
 -- Day actions of a link in date order, for FlatDays.
 function Actions:dayActions(link_id)
   return self.queryRows([[

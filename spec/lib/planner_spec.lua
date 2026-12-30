@@ -58,6 +58,7 @@ local function fakeStore()
     return rows
   end
   function store:dayActions() return {} end
+  function store:hasDaysToSettle() return false end
   function store:pendingCount()
     local count = 0
     for _, action in ipairs(self.actions) do

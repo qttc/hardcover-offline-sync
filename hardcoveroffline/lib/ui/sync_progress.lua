@@ -48,7 +48,11 @@ function SyncProgress:buildAndConfirm(opts)
   -- A plan built moments ago with no decision since (the wizard found nothing new) is reused: one shelf read less.
   local Planner = require("hardcoveroffline/lib/sync/planner")
   if not (opts.reuse_fresh and Planner.shelfFresh()) then
+    local info = InfoMessage:new { text = _("Preparing to send…") }
+    UIManager:show(info)
+    UIManager:forceRePaint()
     local summary, err = self.planner:build()
+    UIManager:close(info)
     if not summary then
       return SyncProgress.showError(err)
     end
