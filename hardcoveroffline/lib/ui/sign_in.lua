@@ -60,7 +60,7 @@ function SignIn.manual(on_done)
     buttons = { {
       { text = _("Cancel"), id = "close", callback = function()
         UIManager:close(dialog)
-        AutoWifi.release()
+        AutoWifi.releaseAfterRepaint()
       end },
       { text = _("Sign in"), is_enter_default = true, callback = function()
         local token = Token.clean(dialog:getInputText())
@@ -105,7 +105,10 @@ function Flow:show()
     self.page = nil
     Page.onCloseWidget(page)
   end
-  self.page.onSuspend = function() self:cancel() end
+  self.page.onSuspend = function()
+    self:close()
+    AutoWifi.release()
+  end
   self.tick = function() Trapper:wrap(function() self:poll() end) end
   UIManager:show(self.page, "full")
   UIManager:scheduleIn(self.device.interval, self.tick)
@@ -123,7 +126,7 @@ end
 -- The sign-in ends here: close() alone hands over to the token dialog or to finish, which still need Wi-Fi.
 function Flow:cancel()
   self:close()
-  AutoWifi.release()
+  AutoWifi.releaseAfterRepaint()
 end
 
 function Flow:poll()

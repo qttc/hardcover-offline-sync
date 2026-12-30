@@ -47,6 +47,10 @@ for _, name in ipairs({ "show", "close", "setDirty", "forceRePaint", "nextTick" 
   UIManager[name] = function() end
 end
 
+function UIManager:tickAfterNext(fn)
+  fn()
+end
+
 function Env.drain()
   local clock = Env.clock
   while #clock.queue > 0 do
@@ -86,9 +90,8 @@ function NetworkMgr:isOnline()
   return Env.connected
 end
 
--- What KOReader believes, true after sleep dropped a connection that was on.
-function NetworkMgr:getWifiState()
-  return Env.wifi_state or Env.connected
+function NetworkMgr:isWifiOn()
+  return Env.connected
 end
 
 function NetworkMgr:disableWifi()
@@ -185,7 +188,7 @@ function Env.reset()
   Env.dir = handle:read("*l")
   handle:close()
   table.insert(Env.dirs, Env.dir)
-  Env.connected, Env.wifi_state = true, nil
+  Env.connected = true
   Env.sidecars = {}
   Env.lua_settings = {}
   ReadHistory.hist = {}

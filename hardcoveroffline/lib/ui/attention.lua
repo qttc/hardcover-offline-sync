@@ -39,7 +39,7 @@ function Attention:show()
   self.menu = Page.list { title = _("Needs attention"), subtitle = subtitle, items = items,
     close_callback = function()
       self.menu = nil
-      AutoWifi.release()
+      AutoWifi.releaseAfterRepaint()
     end }
   UIManager:show(self.menu)
 end

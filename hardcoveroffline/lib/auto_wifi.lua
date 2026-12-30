@@ -4,6 +4,9 @@ local NetworkMgr = require("ui/network/manager")
 local UIManager = require("ui/uimanager")
 
 local _ = require("hardcoveroffline/lib/l10n")
+local Log = require("hardcoveroffline/lib/debug_log")
+
+local NET_WIFI = 0x0002 -- inkview.h of the PocketBook SDK: Wi-Fi is on, connected or not
 
 -- turned_on: this plugin turned Wi-Fi on for the current action; release() turns it off again when it is over.
 local AutoWifi = { turned_on = false }
@@ -14,6 +17,17 @@ local function powerOffRadio()
   if Device:isPocketBook() then
     require("ffi/inkview").WiFiPower(0)
   end
+end
+
+-- Before the plugin connects: is the user's Wi-Fi on, only without a connection (sleep drops it)? KOReader's
+-- isWifiOn means a connection on PocketBook, and its cached state misses what was switched outside KOReader.
+local function isUsersWifiOn()
+  if not Device:isPocketBook() then
+    return NetworkMgr:isWifiOn()
+  end
+  local network = require("ffi/inkview").QueryNetwork()
+  Log.event("wifi", { network = network })
+  return math.floor(network / NET_WIFI) % 2 == 1
 end
 
 -- KOReader closes its «Connecting…» message with the attempt still pending on success and already dropped on failure.
@@ -41,8 +55,7 @@ function AutoWifi.whenConnected(callback)
   if NetworkMgr.pending_connection then
     return UIManager:show(InfoMessage:new { text = _("Wi-Fi is still connecting. Try again in a minute.") })
   end
-  -- KOReader still counts Wi-Fi as on after sleep dropped its connection: that one is the user's and stays on.
-  local ours = AutoWifi.turned_on or not NetworkMgr:getWifiState()
+  local ours = AutoWifi.turned_on or not isUsersWifiOn()
   local connecting = NetworkMgr:turnOnWifiAndWaitForConnection(function()
     AutoWifi.turned_on = ours
     callback()
@@ -61,6 +74,11 @@ function AutoWifi.release()
   NetworkMgr:disableWifi()
   powerOffRadio()
   return true
+end
+
+-- For a tap that closes a screen: disconnecting blocks, and KOReader runs a nextTick before the repaint.
+function AutoWifi.releaseAfterRepaint()
+  UIManager:tickAfterNext(AutoWifi.release)
 end
 
 return AutoWifi

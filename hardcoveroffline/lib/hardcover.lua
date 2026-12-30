@@ -3,6 +3,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
 
 local _ = require("hardcoveroffline/lib/l10n")
+local FINISHED = require("hardcoveroffline/lib/constants/hardcover").STATUS.FINISHED
 
 local Hardcover = {}
 Hardcover.__index = Hardcover
@@ -37,12 +38,16 @@ function Hardcover:recordAction(file, action, plan_field, plan_value)
 end
 
 function Hardcover:recordStatus(file, status_id, source)
-  return self:recordAction(file, {
+  local saved = self:recordAction(file, {
     type = "status",
     key = "status:1",
     payload = { status_id = status_id },
     source = source,
   }, "status", status_id)
+  if saved and status_id == FINISHED then
+    self.settings:store():meta("sync_snoozed_until", 0) -- «Not now» was about the reading before the finish
+  end
+  return saved
 end
 
 function Hardcover:recordRating(rating)

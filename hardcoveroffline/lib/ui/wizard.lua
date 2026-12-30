@@ -117,7 +117,7 @@ end
 -- handing_over: the send goes on in the sync screen, which releases Wi-Fi when it is done.
 function Wizard:close(handing_over)
   if not handing_over then
-    AutoWifi.release()
+    AutoWifi.releaseAfterRepaint()
   end
   local current = self.current
   self.current = nil

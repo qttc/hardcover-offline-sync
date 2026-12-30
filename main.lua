@@ -229,9 +229,8 @@ function HardcoverApp:openBookCard(on_saved)
     if not (item and item.candidates) and not services.store:activeLink(book_id) then
       services.matcher:matchAll({ book_id })
     end
-    -- On the next tick: turning Wi-Fi off blocks for a moment, the screen under the card is redrawn first.
     require("hardcoveroffline/lib/ui/book_card").open(services, services.store:book(book_id), on_saved,
-      function() UIManager:nextTick(AutoWifi.release) end)
+      AutoWifi.releaseAfterRepaint)
   end)
 end
 
