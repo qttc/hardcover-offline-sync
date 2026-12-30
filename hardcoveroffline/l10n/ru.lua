@@ -146,7 +146,6 @@ return {
   ["Hardcover: %1 waiting to send. Send?\n\nYou can stop at any time."] =
     "Hardcover: к отправке %1. Отправить?\n\nОстановить можно в любой момент.",
   ["Preparing to send…"] = "Готовим отправку…",
-  ["Book %1 of %2"] = "Книга %1 из %2",
   ["Hardcover · sending"] = "Hardcover · отправка",
   ["Sending"] = "Отправка",
   ["Wi-Fi on"] = "Wi-Fi включён",

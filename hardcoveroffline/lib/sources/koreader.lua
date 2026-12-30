@@ -187,7 +187,11 @@ end
 -- What the book's days hold: share read, reading days, the first and last of them, seconds read; false without
 -- any reading. Days before the last recorded one have no first_at: the first day is told by its date.
 function KoreaderSource.readingStats(md5)
-  local days = md5 and append(readDays(md5)) or {}
+  if not md5 then
+    return false
+  end
+  local recorded, new_days = readDays(md5)
+  local days = append(recorded, new_days)
   if #days == 0 then
     return false
   end

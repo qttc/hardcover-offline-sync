@@ -15,8 +15,6 @@ local YEAR_MIN = 1990
 -- Full-screen choosers behind the status, dates and rating rows of a book card; each change goes to card:changed().
 local CardChoosers = {}
 
-local function inert() end
-
 -- A radio list: a pick closes it and goes to on_pick. info is a first row that explains, not a choice.
 local function radioList(card, title, items, on_pick, info)
   for _i, item in ipairs(items) do
@@ -26,7 +24,7 @@ local function radioList(card, title, items, on_pick, info)
     end
   end
   if info and info ~= "" then
-    table.insert(items, 1, { text = info, dim = true, callback = inert })
+    table.insert(items, 1, { text = info, dim = true })
   end
   UIManager:show(Page.list { title = title, subtitle = card.book.title, items = items })
 end
@@ -73,7 +71,7 @@ dateItems = function(card)
     { text = _("Start date"), mandatory = _.date(draft.started_at),
       callback = function(menu) pickDate(card, menu, "started_at", _("Start date")) end },
     { text = _("Finish date"), mandatory = finished and _.date(draft.finished_at) or "–", dim = not finished,
-      callback = finished and function(menu) pickDate(card, menu, "finished_at", _("Finish date")) end or inert },
+      callback = finished and function(menu) pickDate(card, menu, "finished_at", _("Finish date")) end or nil },
   }
   if CardDraft.offersDates(draft) then
     table.insert(items, { text = _("Add reading dates"), mandatory = draft.add_dates and "✓" or "–",

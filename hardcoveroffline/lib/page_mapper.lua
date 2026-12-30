@@ -70,7 +70,8 @@ function PageMapper:cachePageMap()
   self.state.page_map = lookup
 end
 
--- Used to decide whether a reading threshold has been crossed
+-- The share of the book and the edition page a document page stands for: where a quote or a note sits.
+-- Past the last mapped page only the share comes back (1).
 function PageMapper:getRemotePagePercent(raw_page, document_pages, remote_pages)
   self:checkIgnorePagemap()
 
@@ -80,10 +81,9 @@ function PageMapper:getRemotePagePercent(raw_page, document_pages, remote_pages)
   if self.state.page_map then
     mapped_page = self.state.page_map[raw_page]
 
-    if not mapped_page then
-      if self.state.page_map_range and self.state.page_map_range.last_page and raw_page > self.state.page_map_range.last_page then
-        return 1
-      end
+    local range = self.state.page_map_range
+    if not mapped_page and range and range.last_page and raw_page > range.last_page then
+      return 1
     end
 
     if mapped_page then

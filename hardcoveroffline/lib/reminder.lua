@@ -40,6 +40,22 @@ function Reminder.what(days)
   return days > 0 and _.plural(days, "%1 reading day", "%1 reading days") or _("changes")
 end
 
+-- The question of the offer to send, or nil: nothing waits, «Not now» still holds, or Wi-Fi is off. A finished
+-- book is offered without Wi-Fi too: the yes turns it on. Second result: true when a finished book waits.
+-- Reads the local journal only: no request goes out before the user agrees.
+function Reminder.offer(store, connected)
+  local pending = store:pendingSince()
+  if Reminder.snoozed(store) or store:pendingCount() == 0 or not (connected or pending.finished) then
+    return nil, pending.finished
+  end
+  if pending.finished then
+    return _("You finished a book. Send it to Hardcover?")
+      .. (connected and "" or "\n\n" .. _("Wi-Fi turns on only for the sync.")), true
+  end
+  return T(_("Hardcover: %1 waiting to send. Send now?\n\nYou can stop at any time."), Reminder.what(pending.days)),
+    false
+end
+
 -- The text to show or nil, then true when a finished book waits.
 function Reminder.due(store, token, now)
   now = now or os.time()

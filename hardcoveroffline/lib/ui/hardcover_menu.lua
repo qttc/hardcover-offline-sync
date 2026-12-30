@@ -27,7 +27,31 @@ function HardcoverMenu:store()
   return self.settings:store()
 end
 
+-- Second in Tools, right after Reading insights (first without it). Insights moves itself to the top a second
+-- after start; placed after it or first, Hardcover ends up second either way.
+local function placeInTools(order_module)
+  local ok, order = pcall(require, order_module)
+  local tools = ok and order.tools
+  if not tools then
+    return
+  end
+  local at = 1
+  for i = #tools, 1, -1 do
+    if tools[i] == "hardcoveroffline" then
+      table.remove(tools, i)
+    end
+  end
+  for i, key in ipairs(tools) do
+    if key == "reading_insights_popup" then
+      at = i + 1
+    end
+  end
+  table.insert(tools, at, "hardcoveroffline")
+end
+
 function HardcoverMenu:mainMenu()
+  placeInTools("ui/elements/reader_menu_order")
+  placeInTools("ui/elements/filemanager_menu_order")
   return {
     text = "Hardcover",
     sorting_hint = "tools", -- without a hint KOReader puts the item in the first tab as "NEW: Hardcover"
@@ -63,7 +87,8 @@ end
 -- Without a token (records nil) the journal keeps filling offline; the main action becomes signing in.
 function HardcoverMenu:syncItem(records)
   if not records then
-    return { text = _("Sign in to Hardcover"), callback = function() require("hardcoveroffline/lib/ui/sign_in").show() end }
+    return { text = _("Sign in to Hardcover"),
+      callback = function() require("hardcoveroffline/lib/ui/sign_in").show() end }
   end
   if not self:store():hasSuccessfulRun() then
     local books = require("hardcoveroffline/lib/sources/statistics_db"):bookCount()

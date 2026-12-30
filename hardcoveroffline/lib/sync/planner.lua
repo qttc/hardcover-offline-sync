@@ -1,5 +1,4 @@
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
-local Compare = require("hardcoveroffline/lib/sync/compare")
 local FlatDays = require("hardcoveroffline/lib/sync/flat_days")
 local KoreaderSource = require("hardcoveroffline/lib/sources/koreader")
 local Log = require("hardcoveroffline/lib/debug_log")
@@ -176,32 +175,37 @@ function Planner:skipDays(book_id)
   end
 end
 
--- true, or nil and "sent" when the decision would relink a book something was already sent for.
--- On a conflict card the user overrides the shelf they saw; an empty one ({}) is a book removed on the website,
--- and the changed payload puts its already sent status back in the queue.
--- volume_of: the book is a volume of another local book; it takes that book's edition and joins its group.
--- false: the user said the books are not volumes, the book leaves its group. Returns the other book's active link,
--- nil when it is on another Hardcover book (an answer kept on the card from an earlier pick).
-function Planner:volumeOf(book_id, decision)
-  local link = decision.link or {}
+-- link.volume_of: the book is a volume of another local book; the link takes that book's edition. Returns the
+-- other book's active link, nil when it is on another Hardcover book (an answer kept on the card from an earlier
+-- pick).
+function Planner:takeVolumeEdition(link)
   local other = link.volume_of and self.store:activeLink(link.volume_of)
-  if other and other.hc_book_id ~= link.hc_book_id then
-    other = nil
+  if not other or other.hc_book_id ~= link.hc_book_id then
+    return nil
   end
-  if other and other.hc_edition_id then
+  if other.hc_edition_id then
     link.hc_edition_id, link.edition_pages = other.hc_edition_id, other.edition_pages
   end
-  Log.event("decide", { book_id = book_id, status = decision.status, hc_book_id = link.hc_book_id,
-    edition_id = link.hc_edition_id, volume_of = link.volume_of, add_dates = decision.add_dates,
-    daily = decision.daily })
   return other
 end
 
+local function logDecision(book_id, decision)
+  local link = decision.link or {}
+  Log.event("decide", { book_id = book_id, status = decision.status, hc_book_id = link.hc_book_id,
+    edition_id = link.hc_edition_id, volume_of = link.volume_of, add_dates = decision.add_dates,
+    daily = decision.daily })
+end
+
+-- true, or nil and "sent" when the decision would relink a book something was already sent for.
+-- On a conflict card the user overrides the shelf they saw; an empty one ({}) is a book removed on the website,
+-- and the changed payload puts its already sent status back in the queue.
+-- A volume joins the other book's group; link.volume_of = false (the user said the books are not volumes) leaves it.
 function Planner:decide(book_id, decision)
   Planner.decisions = Planner.decisions + 1
   local item = self.store:planItem(book_id) or { book_id = book_id }
   local over = item.state == "conflict" and (item.remote or {}) or nil
-  local other = self:volumeOf(book_id, decision)
+  local other = decision.link and self:takeVolumeEdition(decision.link)
+  logDecision(book_id, decision)
   local link, err
   self.store:transaction(function()
     link, err = self:applyLink(book_id, decision.link)

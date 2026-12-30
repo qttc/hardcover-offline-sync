@@ -230,12 +230,6 @@ function BookPage:footerLines()
   return lines
 end
 
-function BookPage:rebuild()
-  self:free()
-  self:init()
-  UIManager:setDirty(self, "ui")
-end
-
 local function notifySaved(saved)
   UIManager:show(Notification:new {
     text = saved and _("Saved, will be sent with the next sync") or _("Not saved"),
@@ -282,7 +276,7 @@ local function historyItem(action)
   local detail = CardDraft.STATUS_NAME[payload.status_id] or payload.rating and _.number(payload.rating)
     or payload.pct and math.floor(payload.pct * 100 + 0.5) .. "%" or payload.entry
   return { text = historyLabel(action, payload) .. (detail and " · " .. detail or ""),
-    mandatory = ACTION_STATE[state] or state, callback = function() end }
+    mandatory = ACTION_STATE[state] or state }
 end
 
 function BookPage:showHistory()

@@ -61,6 +61,10 @@ end
 function Ui.app(services)
   local app = setmetatable({}, { __index = Ui.load().main })
   app.syncServices = function() return services end
+  -- The open book's journal, with the settings and ui a test gives the app.
+  app.hardcover = setmetatable({}, { __index = function(_, key)
+    return rawget(app, key) or require("hardcoveroffline/lib/hardcover")[key]
+  end })
   return app
 end
 

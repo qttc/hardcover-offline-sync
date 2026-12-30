@@ -58,8 +58,7 @@ end
 function Attention:sync()
   UIManager:close(self.menu, "full")
   self.menu = nil
-  require("hardcoveroffline/lib/ui/sync_progress"):new { store = self.store, planner = self.planner, engine = self.engine,
-    matcher = self.matcher }:confirmAndRun()
+  require("hardcoveroffline/lib/ui/sync_progress").from(self):confirmAndRun()
 end
 
 return Attention

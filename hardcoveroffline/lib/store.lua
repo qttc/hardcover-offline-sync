@@ -72,15 +72,15 @@ end
 
 -- Keys sorted: upsertAction compares payloads as text, and pairs() order differs between equal tables.
 local function canonical(value)
-  if type(value) ~= "table" or next(value) == nil or value[1] ~= nil then
-    if type(value) == "table" and value[1] ~= nil then
-      local items = {}
-      for i, item in ipairs(value) do
-        items[i] = canonical(item)
-      end
-      return "[" .. table.concat(items, ",") .. "]"
-    end
+  if type(value) ~= "table" or next(value) == nil then
     return json.encode(value)
+  end
+  if value[1] ~= nil then
+    local items = {}
+    for i, item in ipairs(value) do
+      items[i] = canonical(item)
+    end
+    return "[" .. table.concat(items, ",") .. "]"
   end
   local keys = {}
   for key in pairs(value) do
@@ -235,7 +235,8 @@ function Store:updateLink(link_id, link)
   run([[
     UPDATE link SET hc_edition_id = ?, edition_pages = ?, method = ?, confirmed = ?,
       title = coalesce(?, title), edition_label = ? WHERE id = ?
-  ]], link.hc_edition_id, link.edition_pages, link.method, bool(link.confirmed), link.title, link.edition_label, link_id)
+  ]], link.hc_edition_id, link.edition_pages, link.method, bool(link.confirmed), link.title, link.edition_label,
+    link_id)
 end
 
 -- remote_before keeps the shelf as it was before the plugin touched it; {} means the book was not there.
@@ -260,10 +261,10 @@ function Store:setDerivedDay(link_id, date)
   run("UPDATE link SET derived_day = ? WHERE id = ?", date, link_id)
 end
 
--- Actions, plan items, the queue and runs: same connection and helpers, split for size.
+-- Actions, plan items and runs, the pending view, volumes: same connection and helpers, split by subject.
 Store.queryRow, Store.queryRows, Store.run, Store.prepared, Store.encode, Store.bool, Store.JSON_FIELDS =
   queryRow, queryRows, run, prepared, encode, bool, JSON_FIELDS
-for _, part in ipairs({ "actions", "plan", "volumes" }) do
+for _, part in ipairs({ "actions", "plan", "pending", "volumes" }) do
   for name, fn in pairs(require("hardcoveroffline/lib/store/" .. part)) do
     Store[name] = fn
   end

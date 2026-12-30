@@ -121,9 +121,9 @@ function Steps:sendRead(book, ctx, read_action, days)
     end
     ctx.read = read
   end
-  local dates = { started_at = ctx.started_at, edition_id = ctx.link.hc_edition_id }
+  local dates = { started_at = ctx.started_date, edition_id = ctx.link.hc_edition_id }
   if #days == 0 then
-    dates.finished_at = ctx.finished_at
+    dates.finished_at = ctx.finished_date
   end
   local method, target_id = "insertRead", ctx.user_book_id
   if ctx.read then
@@ -152,9 +152,9 @@ function Steps:sendDays(book, ctx, days, daily)
   end
   for i = first, #days do
     local day = days[i]
-    local dates = { started_at = ctx.started_at, edition_id = ctx.link.hc_edition_id,
+    local dates = { started_at = ctx.started_date, edition_id = ctx.link.hc_edition_id,
       progress_pages = PageMapper.mapPct(day.payload.pct, pages), action_at = isoTime(day.occurred_at),
-      finished_at = i == #days and ctx.finished_at or nil }
+      finished_at = i == #days and ctx.finished_date or nil }
     if not self:send(book, day, "updateRead", ctx.read.id, dates) then
       return false
     end
@@ -207,6 +207,7 @@ end
 -- A read on the server that started earlier keeps its date: statistics may begin after the user started the book.
 -- A finish date already on the server stays unless the user overrode it on the conflict card (payload.over).
 -- A volume group goes out under its last volume's link and choices.
+-- *_ts are unix times, for action_at; *_date are ISO dates, as the read's started_at and finished_at take them.
 function Steps:context(book, groups, view)
   local book_id = view and view.lead or book.id
   local link = self.store:activeLink(book_id)
@@ -216,10 +217,10 @@ function Steps:context(book, groups, view)
   local first_day = groups.days[1]
   local span = view or self.store:readingSpan(book_id) or {}
   local started_ts = dates.started_at or span.first_at or first_day and first_day.occurred_at
-  local started_at = Compare.isoDate(started_ts)
-  local remote_started_at = read and read.started_at
-  if remote_started_at and (not started_at or remote_started_at < started_at) then
-    started_at = remote_started_at
+  local started_date = Compare.isoDate(started_ts)
+  local remote_started = read and read.started_at
+  if remote_started and (not started_date or remote_started < started_date) then
+    started_date = remote_started
   end
   local over = dates.over
   local keep_finish = read and read.finished_at and not (over and over.finished_at == read.finished_at)
@@ -230,8 +231,8 @@ function Steps:context(book, groups, view)
     started_ts = started_ts,
     last_ts = span.last_at,
     finished_ts = dates.finished_at,
-    started_at = started_at,
-    finished_at = not keep_finish and Compare.isoDate(dates.finished_at) or nil,
+    started_date = started_date,
+    finished_date = not keep_finish and Compare.isoDate(dates.finished_at) or nil,
     daily = item.daily,
   }
 end

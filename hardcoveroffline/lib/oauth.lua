@@ -27,7 +27,8 @@ end
 function OAuth.transport(path, form, blocking)
   local Client = require("hardcoveroffline/lib/api/client")
   local json = require("json")
-  local code, body = Client.send(OAuth.URL .. path, "application/x-www-form-urlencoded", encodeForm(form), nil, blocking)
+  local code, body = Client.send(OAuth.URL .. path, "application/x-www-form-urlencoded", encodeForm(form), nil,
+    blocking)
   local ok, data = pcall(json.decode, body or "", json.decode.simple)
   return code, ok and type(data) == "table" and data or nil
 end

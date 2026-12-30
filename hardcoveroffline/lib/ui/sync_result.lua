@@ -3,6 +3,7 @@ local VerticalGroup = require("ui/widget/verticalgroup")
 local T = require("ffi/util").template
 
 local _ = require("hardcoveroffline/lib/l10n")
+local _t = require("hardcoveroffline/lib/table_util")
 local Log = require("hardcoveroffline/lib/debug_log")
 local CardDraft = require("hardcoveroffline/lib/ui/card_draft")
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
@@ -10,7 +11,9 @@ local Page = require("hardcoveroffline/lib/ui/page")
 local Plate = require("hardcoveroffline/lib/ui/plate")
 
 local STATUS = HARDCOVER.STATUS
-local FEW, LATELY, DAY = 7, 3, 24 * 3600
+local FEW = 7 -- books the numbered list still takes; more get the counts of «huge»
+local LATELY = 3 -- finished books «huge» names
+local DAY = 24 * 3600
 
 -- The sync result in four looks (design/mockups/sync-result.html): one book takes the stage, a few get a numbered
 -- list, a long journal gets counts, an interrupted run says what still waits and why.
@@ -165,11 +168,12 @@ local function readingLine(reading)
 end
 
 function SyncResult:huge()
-  local width, groups, first, last = self.width, { [STATUS.FINISHED] = {}, [STATUS.DNF] = {}, reading = {} }
+  local width = self.width
+  local groups = { [STATUS.FINISHED] = {}, [STATUS.DNF] = {}, reading = {} }
+  local first, last
   for _i, book in ipairs(self.books) do
     table.insert(groups[book.status_id] or groups.reading, book)
-    first = book.first_day and (not first or book.first_day < first) and book.first_day or first
-    last = book.last_day and (not last or book.last_day > last) and book.last_day or last
+    first, last = _t.least(first, book.first_day), _t.greatest(last, book.last_day)
   end
   local minutes = math.max(1, math.floor(((self.info.finished_at or 0) - (self.info.started_at or 0)) / 60 + 0.5))
   local sent = T(_("the sending took %1 min"), minutes)
@@ -177,7 +181,8 @@ function SyncResult:huge()
   local body = { Plate.head({ kicker = self:kicker(), headline = totals(self.books),
     sub = first and T(_("reading %1, %2"), Plate.dayRange(first, last), sent) or sent }, width),
     Plate.rule(width),
-    Plate.tally({ { #finished, _("read") }, { #reading, _("reading") }, { #groups[STATUS.DNF], _("abandoned") } }, width) }
+    Plate.tally({ { #finished, _("read") }, { #reading, _("reading") }, { #groups[STATUS.DNF], _("abandoned") } },
+      width) }
   if #finished > 0 then
     table.insert(body, Plate.group(_("Read lately"), #finished, width))
     table.insert(body, Plate.rows(finishedRows(finished), width, { numbered = true, tight = true }))
@@ -220,9 +225,14 @@ function SyncResult:waitingRows(waiting)
 end
 
 function SyncResult:reason()
-  local result = self.result
-  return self.stopped and _("You stopped the sync, the rest goes next time") or result.errors[1]
-    and result.errors[1].message or result.interrupted and _("The connection dropped, the rest goes next time") or nil
+  local first_error = self.result.errors[1]
+  if self.stopped then
+    return _("You stopped the sync, the rest goes next time")
+  elseif first_error and first_error.message then
+    return first_error.message
+  elseif self.result.interrupted then
+    return _("The connection dropped, the rest goes next time")
+  end
 end
 
 -- «Sent 2 of 5 books»: a book counts as sent when nothing of it waits or failed.
@@ -272,7 +282,7 @@ end
 function SyncResult:showAll()
   local items = {}
   for _i, book in ipairs(self.books) do
-    table.insert(items, { text = book.title or _("Untitled"), mandatory = sentValue(book), callback = function() end })
+    table.insert(items, { text = book.title or _("Untitled"), mandatory = sentValue(book) })
   end
   UIManager:show(Page.list { title = _("All books"), subtitle = _.plural(#items, "%1 book", "%1 books"),
     items = items })

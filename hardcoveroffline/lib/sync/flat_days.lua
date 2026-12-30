@@ -5,9 +5,7 @@ local Volumes = require("hardcoveroffline/lib/sync/volumes")
 -- edition) would be skipped online as already there; it is settled offline so every count leaves it out.
 local FlatDays = {}
 
-local function higher(a, b)
-  return a and (not b or a > b) and a or b
-end
+local higher = require("hardcoveroffline/lib/table_util").greatest
 
 -- Days of the book, or of its whole volume group in reading order.
 local function groupDays(store, book_id, view)

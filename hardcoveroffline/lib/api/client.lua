@@ -28,7 +28,8 @@ local function post(url, content_type, body, token)
     sink = socketutil.table_sink(sink),
   }
   socketutil:reset_timeout()
-  if code == socketutil.TIMEOUT_CODE or code == socketutil.SSL_HANDSHAKE_CODE or code == socketutil.SINK_TIMEOUT_CODE then
+  if code == socketutil.TIMEOUT_CODE or code == socketutil.SSL_HANDSHAKE_CODE
+    or code == socketutil.SINK_TIMEOUT_CODE then
     logger.dbg("Hardcover: request interrupted", code) -- expected offline, the engine retries
     return code .. ":"
   end

@@ -21,14 +21,14 @@ UI:
 
 ## Statuses
 
-`HARDCOVER.STATUS.PAUSED = 4` («Paused», ru «Отложена»: the msgid is added together with the UI that shows it, the l10n test rejects unused keys). Read, DNF and Paused status events are dated with the finish date the user set, else the last reading day; Reading and Want with the first.
+`HARDCOVER.STATUS.PAUSED = 4` («Paused», ru «Отложена»), offered in the status chooser with the others. Read, DNF and Paused status events are dated with the finish date the user set, else the last reading day; Reading and Want with the first.
 
 ## Debug journal
 
 Core module `hardcoveroffline/lib/debug_log.lua`:
 
 - `Log.event(name, fields)` – one line: ISO local time, name, fields as `key=value`. Fields are ids, counts, dates, durations, state names, error codes. Never tokens, quote texts, titles or file paths.
-- `Log.timed(name, fn, ...)` – runs fn, logs `ms=` and returns fn's results.
+- `Log.now()` / `Log.since(start)` – for callers that log `ms` together with their own fields.
 - `Log.enabled()` – plugin settings key `debug_log` (boolean, default true in 0.x builds), read from `Log.settings`, which main.lua sets to the HardcoverSettings object at init (`Log.settings = self.settings`, like `Token.settings`). No SQLite: init calls it on every book opening.
 - File `DataStorage:getSettingsDir() .. "/hardcoveroffline.log"`, appended and flushed per event, rotated at 1 MB to `hardcoveroffline.log.1` (one old file kept). No writes on page turns.
 
@@ -37,7 +37,7 @@ Events (who logs what):
 | Name | Where | Fields |
 |---|---|---|
 | `init` | main | `ms`, `version`, `lang` |
-| `close_book` | main | `book_id`, `days`, `ms`, `on` (close, suspend) |
+| `close_book` | hardcover | `book_id`, `days`, `ms`, `on` (close, suspend) |
 | `reminder` | main, when shown | `ms` (the check) |
 | `book_page` | ui/book_page | `book_id`, `cover` (true when taken from the cover cache), `ms` (open, data and widgets), `data_ms` (store, statistics and pending view), `stats_ms` (reading days, the statistics flush included), `pending_ms` (the book's pending view), `build_ms` (widgets, the cover included), `cover_ms` (cover lookup and image) |
 | `pending_page` | ui/pending | `books`, `records`, `days`, `data_ms` (the pending view), `build_ms` (widgets), `ms` |
@@ -50,7 +50,8 @@ Events (who logs what):
 | `send` | engine | `action_id`, `type`, `key`, `book_id`, `remote_id`, `result` (sent, skipped, failed, retry), `code` |
 | `recovery` | recovery | `action_id`, `found` |
 | `conflict` | planner/compare | `book_id`, `field`, `local`, `remote` |
-| `auth` | token/oauth/sign_in | `step` (device_code, granted, refresh, refresh_failed, signed_out), `code` |
+| `wifi` | auto_wifi, before connecting on PocketBook | `network` (the `QueryNetwork()` bits) |
+| `auth` | token/oauth | `step` (device_code, granted, refresh, refresh_failed, signed_out), `code` |
 | `error` | anywhere | `where`, `message` (sanitized, ≤ 200 chars) |
 | `memory` | ui/wizard on close, engine on done | `kb` (collectgarbage("count")) |
 
@@ -62,7 +63,7 @@ One core answer to «what will the next sync send», used by every screen: the m
 
 - `store:pendingSummary()` → `{ books = { { book_id, title, records, days, statuses, ratings, quotes, first_day, last_day } }, records, last_sync }`: books with `records > 0` only. `records` = what `pendingCount()` counts (flat days are settled as skipped, so never in it); `days`, `statuses`, `ratings`, `quotes` = the sendable ones of that type; `first_day`/`last_day` = the range of the sendable days; top-level `days` = `pendingDays()`, calendar days with a sendable day action, a date read in two books once; `last_sync` = finish time of the last run with result `ok`, or nil.
 - `store:bookPending(book_id)` → `{ records, days, statuses, ratings, quotes, first_day, last_day, last_sent }` for one book (a volume group counts as one book under its lead); `last_sent` = the newest `sent_at` of its actions, or nil. The books of `pendingSummary` carry `last_sent` too.
-- `store:pendingSince()` → `{ records, oldest, finished }`: the sendable records (no `sending` ones), the oldest `occurred_at` among them, whether a Read status is one of them. For the reminder on book close and the offer to send, cheaper than `pendingSummary`.
+- `store:pendingSince()` → `{ records, oldest, days, finished }`: the sendable records (no `sending` ones), the oldest `occurred_at` among them, the calendar days among them, whether a Read status is one of them. For the reminder on book close and the offer to send, cheaper than `pendingSummary`.
 - **Flat day:** a day action whose progress maps (`PageMapper.mapPct`, edition pages of the link, group share for a volume) to the same or a lower edition page than the day before it (the last sent day or the previous pending day). It is never sent. It is settled locally when days are recorded (`KoreaderSource:deriveDays`) and again before a run, without the network: state `skipped`, `last_error = 'flat'`. A link without edition pages has no flat days (its days wait for pages). A flat day whose payload grows later goes back to `pending` (`upsertAction` already does this).
 - Silence (decision 09.12): a flat day is shown only in the book's history, labelled «goes with a new page». No count, footer or row on any other screen mentions it; the engine result has no `flat` field.
 
@@ -106,6 +107,7 @@ The sync result (`ui/sync_result.lua`, `SyncResult.page { store, result, wifi, s
 
 ## Reminder and sign-in expiry
 
-- `Reminder.due(store, token, now)` (`hardcoveroffline/lib/reminder.lua`) → text or nil, then `finished` from `pendingSince()`. Checked at most once a day (meta `reminder_checked_on`), only when signed in. Due when `pendingSince().records > 0` and the oldest is at least meta `reminder_days` (default 30, Settings) old, no finished book waits (it gets the offer instead) and not snoozed: «Not now» on the offer to send sets meta `sync_snoozed_until` to the midnight `snooze_days` days ahead (default 7, Settings; `Reminder.snooze`), and until then neither that line nor the offer (`HardcoverApp:offerSync`) shows. A tap outside is «Not now» too (KOReader calls `cancel_callback`), and Send snoozes for 1 day before it starts, so a failed sync does not ask again on every book; a run finished `ok` clears the snooze; one further ahead than the setting (a wrong clock, a setting made shorter) does not hold. The line itself comes once in `snooze_days` (meta `reminder_quiet_until`), without holding back the offer. The texts name what waits: «N reading days» from `pendingSince().days`, or «changes» without days; the sign-in expiry line is added from day 150. main.lua shows it on book close, after the days are derived, as an `InfoMessage` on the next tick.
+- `Reminder.offer(store, connected)` → the question of the offer to send or nil, then `finished`; `HardcoverApp:offerSync` shows it.
+- `Reminder.due(store, token, now)` (`hardcoveroffline/lib/reminder.lua`) → text or nil, then `finished` from `pendingSince()`. Checked at most once a day (meta `reminder_checked_on`), only when signed in. Due when `pendingSince().records > 0` and the oldest is at least meta `reminder_days` (default 30, Settings) old, no finished book waits (it gets the offer instead) and not snoozed: «Not now» on the offer to send sets meta `sync_snoozed_until` to the midnight `snooze_days` days ahead (default 7, Settings; `Reminder.snooze`), and until then neither that line nor the offer (`HardcoverApp:offerSync`) shows. A tap outside is «Not now» too (KOReader calls `cancel_callback`), and Send snoozes for 1 day before it starts, so a failed sync does not ask again on every book; a run finished `ok` clears the snooze; one further ahead than the setting (a wrong clock, a setting made shorter) does not hold. The line itself comes once in `snooze_days` (meta `reminder_quiet_until`), without holding back the offer. The texts name what waits: «N reading days» from `pendingSince().days`, or «changes» without days; the sign-in expiry line is added from day 150. main.lua shows it on book close, after the days are derived, and on wake, as an `InfoMessage` on the next tick.
 - A finished book: KOReader writes `summary.status = complete` without an event, so `recordDays` on close and sleep passes it to `planner:followSidecar`, ends the snooze (as does Read set on the book page) and sets the setting `finish_waiting`. The baseline is the status of the last plan or, for a book linked from its own card, the one it had then. With it `offerSync` runs without Wi-Fi and from `init` in the file manager, which sends no `onReaderReady`; `offerSync` clears it once no finished book waits.
 - OAuth tokens carry `refresh_issued_at` (set by `OAuth` at grant and on every refresh, the rotation restarts the 6 months). `Token:signInExpiry(now)` → `refresh_issued_at + 182 days` from day 150 on, else nil; nil for a personal token and for tokens saved before the field existed (they get it on the next refresh). Settings → account line shows «expires dd.mm».
