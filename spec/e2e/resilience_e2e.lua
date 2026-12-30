@@ -213,3 +213,54 @@ describe("8. Token error", function()
     expect.eq(Store:attention()[1].has_failed, 1, "surfaced in Needs attention")
   end)
 end)
+
+local STUBBED = { "socket.http", "ltn12", "socketutil", "hardcoveroffline/lib/api/client" }
+
+-- The real client over a stubbed socket that answers with this status and body.
+local function clientAnswer(status, body)
+  local Token = require("hardcoveroffline/lib/token")
+  local real, settings = {}, Token.settings
+  for _, name in ipairs(STUBBED) do
+    real[name], package.loaded[name] = package.loaded[name], nil
+  end
+  package.loaded["socket.http"] = { request = function(o)
+    o.sink(body)
+    return 1, status
+  end }
+  package.loaded["ltn12"] = { source = { string = function(text) return text end } }
+  package.loaded["socketutil"] = { set_timeout = function() end, reset_timeout = function() end,
+    table_sink = function(t) return function(chunk) table.insert(t, chunk) end end }
+  Token.settings = { readSetting = function(_, key) return key == "token" and "secret" or nil end }
+  local ok, result, err = pcall(function()
+    return require("hardcoveroffline/lib/api/client"):query("{ me { id } }")
+  end)
+  for _, name in ipairs(STUBBED) do
+    package.loaded[name] = real[name]
+  end
+  Token.settings = settings
+  assert(ok, result)
+  return result, err
+end
+
+describe("the API client and answers that are not from the API", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  it("a page, a throttled request and an empty answer count as no connection", function()
+    for _, case in ipairs({ { 502, "<html>Bad Gateway</html>" }, { 200, "<html>Sign in to Wi-Fi</html>" },
+      { 429, '{"error":"Throttled"}' }, { 503, '{"message":"maintenance"}' }, { 200, "null" }, { 200, "" } }) do
+      local result, err = clientAnswer(case[1], case[2])
+      expect.eq(result, nil)
+      expect.eq(err and err.completed, false, case[1] .. " " .. case[2])
+    end
+  end)
+
+  it("an answer of the API passes on, with its own error", function()
+    expect.eq(clientAnswer(200, '{"data":{"me":7}}').me, 7)
+    local _, err = clientAnswer(200, '{"errors":[{"message":"bad field"}]}')
+    expect.eq(err.errors[1].message, "bad field")
+    _, err = clientAnswer(500, '{"message":"broken"}')
+    expect.eq(err.errors[1].message, "broken")
+  end)
+end)

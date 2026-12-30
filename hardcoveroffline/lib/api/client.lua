@@ -11,6 +11,7 @@ local Token = require("hardcoveroffline/lib/token")
 local VERSION = require("hardcoveroffline/lib/version")
 
 local API_URL = "https://api.hardcover.app/v1/graphql"
+local TRANSIENT = { [429] = true, [502] = true, [503] = true, [504] = true }
 local USER_AGENT = ("hardcoveroffline.koplugin/%s"):format(table.concat(VERSION, "."))
 
 -- Transport shared by every request; the token is read on the first request, not when the plugin loads.
@@ -91,11 +92,16 @@ function Client:query(query, variables)
   if not code then
     return nil, response
   end
-  local data = json.decode(response, json.decode.simple)
+  local ok, data = pcall(json.decode, response, json.decode.simple)
+  -- A gateway's error page, a Wi-Fi login page or a throttled request: the record is not at fault, it goes next time.
+  if not ok or type(data) ~= "table" or TRANSIENT[code] then
+    logger.dbg("Hardcover: no answer from the API", code)
+    return nil, { completed = false }
+  end
   if data.data then
     return data.data
   end
-  return self:errors(data.errors or { data.error })
+  return self:errors(data.errors or { data.error or data })
 end
 
 -- Mutations report validation failures in their own `error` field, not in GraphQL errors.

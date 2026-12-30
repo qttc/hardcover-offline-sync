@@ -72,7 +72,7 @@ end
 -- A rejected JWT gets one refresh first; only a dead refresh chain (invalid_grant) forgets the account, then the
 -- menu offers «Sign in to Hardcover» again and the journal keeps working. ERROR.TOKEN is that verdict already.
 function HardcoverApp:onApiError(err)
-  local message = type(err) == "table" and err.message or tostring(err)
+  local message = tostring(type(err) == "table" and err.message or err)
   local dead = message:find(HARDCOVER.ERROR.TOKEN, 1, true)
   local invalid = dead or _t.dig(err, "extensions", "code") == HARDCOVER.ERROR.JWT or message:find("JWT", 1, true)
   if not (invalid and Token:saved()) then
