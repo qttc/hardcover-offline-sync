@@ -62,6 +62,32 @@ describe("Sync now as main.lua runs it", function()
   end)
 end)
 
+describe("Sync now after the first sync", function()
+  before_each(function()
+    Env.reset()
+  end)
+
+  it("sends what waits without the card of a new book, and the result names the book", function()
+    local known, new = Fixtures.book(1, { final_pct = 0.6, span = 20 }), Fixtures.book(2)
+    App.device({ known, new })
+    local api = Fake:new(Fixtures.catalog({ known, new }))
+    App.wizard(api, function(book, draft)
+      return book.md5 == known.md5 and Fixtures.confirmAll(book, draft)
+    end)
+    App.sync(api)
+    require("spec/e2e/support/stats_gen").append(Env.dir, known.md5, { { page = 99, start_time = os.time() - 600,
+      duration = 60, total_pages = 100 } })
+    require("hardcoveroffline/lib/sources/koreader"):deriveDays(known.md5)
+    expect.ok(Store:pendingCount() > 0, "something waits")
+
+    Ui.app(App.services(api)):startSync({ agreed = true })
+    Env.drain()
+
+    expect.eq(Store:pendingCount(), 0, "sent at once")
+    expect.eq(Store:newBookCount(), 1, "the new book still waits for its card")
+  end)
+end)
+
 describe("Third-round engine and planner fixes", function()
   before_each(function()
     Env.reset()

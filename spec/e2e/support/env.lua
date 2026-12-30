@@ -86,6 +86,11 @@ function NetworkMgr:isOnline()
   return Env.connected
 end
 
+-- What KOReader believes, true after sleep dropped a connection that was on.
+function NetworkMgr:getWifiState()
+  return Env.wifi_state or Env.connected
+end
+
 function NetworkMgr:disableWifi()
   Env.connected = false
 end
@@ -180,7 +185,7 @@ function Env.reset()
   Env.dir = handle:read("*l")
   handle:close()
   table.insert(Env.dirs, Env.dir)
-  Env.connected = true
+  Env.connected, Env.wifi_state = true, nil
   Env.sidecars = {}
   Env.lua_settings = {}
   ReadHistory.hist = {}

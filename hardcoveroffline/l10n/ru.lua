@@ -63,6 +63,8 @@ return {
   ["expires %1"] = "истекает %1",
   ["Remind to sync after: %1"] = "Напоминать о синхронизации через: %1",
   ["Remind to sync after, days"] = "Напоминать о синхронизации через, дней",
+  ["Ask again after «Not now»: %1"] = "После «Не сейчас» спросить через: %1",
+  ["Ask again after «Not now», days"] = "После «Не сейчас» спросить через, дней",
 
   -- reminder on book close
   ["Hardcover: %1 waiting to send. Turn on Wi-Fi and tap «Sync now» in the Hardcover menu."] =
@@ -150,6 +152,7 @@ return {
   ["Wi-Fi on"] = "Wi-Fi включён",
   ["Airplane mode is on: turn it off to reach Hardcover."] =
     "Включён режим полёта: выключите его, чтобы связаться с Hardcover.",
+  ["Wi-Fi is still connecting. Try again in a minute."] = "Wi-Fi ещё подключается. Попробуй через минуту.",
   ["If the connection drops, nothing is lost: the rest goes next time."] =
     "Если связь прервётся, ничего не пропадёт: остальное отправится в следующий раз.",
   ["Stop"] = "Остановить",
@@ -234,6 +237,8 @@ return {
   ["Debug journal saved to %1"] = "Журнал сохранён: %1",
   ["Could not write %1"] = "Не удалось записать %1",
   ["Version %1"] = "Версия %1",
+  ["%1 new book is waiting in the wizard."] = { one = "%1 новая книга ждёт в мастере.",
+    few = "%1 новые книги ждут в мастере.", many = "%1 новых книг ждут в мастере." },
   ["Wi-Fi was on for the sync and is off again."] = "Wi-Fi включил на время отправки и снова выключил.",
   ["Wi-Fi was on before the sync and stays on."] = "Wi-Fi оставил включённым, как было.",
 

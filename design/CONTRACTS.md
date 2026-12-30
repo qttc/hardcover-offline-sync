@@ -71,8 +71,8 @@ One core answer to «what will the next sync send», used by every screen: the m
 ```
 Hardcover
   Sync now                 N reading days · N new books   (all sent dd.mm / First sync · N books / Sign in to Hardcover)
-                           tap: pending screen when something waits, its Sync now starts the sync; only new books:
-                           the wizard; nothing: «Nothing to send» without Wi-Fi
+                           tap: pending screen when something waits, its Sync now sends it at once (after the
+                           first sync no wizard before it); only new books: the wizard; nothing: «Nothing to send» without Wi-Fi
   Needs attention (N)      ›             only if N > 0
   Current book: <title>    ›             full-screen book page, only with a book open
   Wizard
@@ -87,7 +87,7 @@ The book page (`ui/book_page.lua`) is a full-screen `Page`: cover from cache whe
 
 The pending screen (`ui/pending.lua`, `Pending.show { store, current_book_id, open_book, sync }`): kicker with the last sync, headline «N books, N reading days» (days only when there are any) or «Nothing waits», «Everything is kept on the reader, nothing gets lost.» when something waits, one numbered row per book (its days right; under it what waits: «rating, status, quotes · dd.mm – dd.mm», only the parts present, the range only with days); the open book's row opens the book page; no footer.
 
-The sync result (`ui/sync_result.lua`, `SyncResult.page { store, result, wifi_off, stopped, on_close, on_attention }`) reads the engine result (`run_id` added by `finish`), `store:runOutcome(run_id)`, `store:runInfo(run_id)`, `pendingSummary()` and `attention()`, and picks one look (`SyncResult.case`):
+The sync result (`ui/sync_result.lua`, `SyncResult.page { store, result, wifi, stopped, on_close, on_attention }`) reads the engine result (`run_id` added by `finish`), `store:runOutcome(run_id)`, `store:runInfo(run_id)`, `pendingSummary()` and `attention()`, and picks one look (`SyncResult.case`):
 
 | Look | When | Shows |
 |---|---|---|
@@ -98,10 +98,14 @@ The sync result (`ui/sync_result.lua`, `SyncResult.page { store, result, wifi_of
 
 - `store:runOutcome(run_id)` → per book with an action of the run in `sent` or `failed`: `{ book_id, title, authors, edition_pages, sent, failed, days, first_day, last_day, pages, pages_before, status_id, status_at, rating, last_at, error }`. `pages` = the highest `progress_pages` in the run's `sent_payload`; `pages_before` = the highest one sent by earlier runs of the link. A volume group is one row under its lead (the last volume), as in `pendingSummary()`. Index `action_run` (schema step 10).
 - `store:runInfo(run_id)` → `{ started_at, finished_at, previous }`: `previous` = finish of the last `ok` run before it (nil: the first sync).
-- Footer lines only when not zero: something already on Hardcover (no count), Wi-Fi turned off by the plugin or left on as it was before the sync. «Needs attention (N)» is the primary button when `attention()` is not empty.
+- Footer lines only when not zero: new books waiting in the wizard (`store:newBookCount()`), something already on Hardcover (no count), Wi-Fi turned off by the plugin or left on as it was before the sync. «Needs attention (N)» is the primary button when `attention()` is not empty.
+
+## Wi-Fi
+
+`AutoWifi.whenConnected(callback)` connects for a tap on a network action, `AutoWifi.release()` turns off what it turned on. Every screen opened behind `whenConnected` calls `release` when it goes, unless it hands over to the sending, which releases at its end. `SyncProgress:confirmAndRun` goes through `whenConnected` itself: the connection may be lost over the cards. Wi-Fi is the user's, and stays on, when it was connected or when `NetworkMgr:getWifiState()` still says on (a connection lost in sleep).
 
 ## Reminder and sign-in expiry
 
-- `Reminder.due(store, token, now)` (`hardcoveroffline/lib/reminder.lua`) → text or nil, then `finished` from `pendingSince()`. Checked at most once a day (meta `reminder_checked_on`), only when signed in. Due when `pendingSince().records > 0` and the oldest is at least meta `reminder_days` (default 30, Settings) old, no finished book waits (it gets the offer instead) and not snoozed: «Not now» on the offer to send sets meta `sync_snoozed_until` to the next midnight (`Reminder.snooze`), and until then neither that line nor the offer (`HardcoverApp:offerSync`) shows. A tap outside is «Not now» too (KOReader calls `cancel_callback`), and Send snoozes before it starts, so a failed sync does not ask again on every book; a run finished `ok` clears the snooze; one more than 25 hours ahead (the week of 0.4.0, a wrong clock) does not hold. The texts name what waits: «N reading days» from `pendingSince().days`, or «changes» without days; the sign-in expiry line is added from day 150. main.lua shows it on book close, after the days are derived, as an `InfoMessage` on the next tick.
+- `Reminder.due(store, token, now)` (`hardcoveroffline/lib/reminder.lua`) → text or nil, then `finished` from `pendingSince()`. Checked at most once a day (meta `reminder_checked_on`), only when signed in. Due when `pendingSince().records > 0` and the oldest is at least meta `reminder_days` (default 30, Settings) old, no finished book waits (it gets the offer instead) and not snoozed: «Not now» on the offer to send sets meta `sync_snoozed_until` to the midnight `snooze_days` days ahead (default 7, Settings; `Reminder.snooze`), and until then neither that line nor the offer (`HardcoverApp:offerSync`) shows. A tap outside is «Not now» too (KOReader calls `cancel_callback`), and Send snoozes for 1 day before it starts, so a failed sync does not ask again on every book; a run finished `ok` clears the snooze; one further ahead than the setting (a wrong clock, a setting made shorter) does not hold. The line itself comes once in `snooze_days` (meta `reminder_quiet_until`), without holding back the offer. The texts name what waits: «N reading days» from `pendingSince().days`, or «changes» without days; the sign-in expiry line is added from day 150. main.lua shows it on book close, after the days are derived, as an `InfoMessage` on the next tick.
 - A finished book: KOReader writes `summary.status = complete` without an event, so `recordDays` on close and sleep passes it to `planner:followSidecar`, ends the snooze and sets the setting `finish_waiting`. The baseline is the status of the last plan or, for a book linked from its own card, the one it had then. With it `offerSync` runs without Wi-Fi and from `init` in the file manager, which sends no `onReaderReady`; `offerSync` clears it once no finished book waits.
 - OAuth tokens carry `refresh_issued_at` (set by `OAuth` at grant and on every refresh, the rotation restarts the 6 months). `Token:signInExpiry(now)` → `refresh_issued_at + 182 days` from day 150 on, else nil; nil for a personal token and for tokens saved before the field existed (they get it on the next refresh). Settings → account line shows «expires dd.mm».

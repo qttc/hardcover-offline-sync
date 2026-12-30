@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+
+- Settings → Ask again after «Not now», 1 to 365 days, 7 by default.
+- The sync result names the new books that wait in the wizard.
+
+### Changed
+
+- «Not now» on the offer to send keeps it quiet for 7 days instead of until tomorrow. A finished book is still offered at once, and a send that failed is offered again the next day. The message about reading that waits too long comes once in the same number of days instead of every day.
+- After the first sync, Sync now sends what waits at once, without the search and the cards of new books. Before, a new book opened the wizard first, and «Later» there cancelled the whole send. With only new books waiting, Sync now opens the wizard as before; books accepted by ISBN without review go through it too.
+
+### Fixed
+
+- Wi-Fi the plugin turned on stayed on after Needs attention, a book card opened from the current book, signing in, and the wizard with no new books.
+- Wi-Fi the user had on was turned off after a sync when its connection had been lost in sleep.
+- PocketBook: the radio stayed powered after a failed connection.
+- A tap while an earlier connection attempt still runs says so instead of doing nothing.
+- Sending from the wizard and from Needs attention connects again when the connection was lost meanwhile.
+
 ## [0.4.1] - 2026-12-23
 
 ### Added

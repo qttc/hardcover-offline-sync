@@ -461,6 +461,55 @@ describe("Wi-Fi turned on for a sync", function()
   end)
 end)
 
+describe("Wi-Fi goes off with the screen it was turned on for", function()
+  local AutoWifi
+
+  before_each(function()
+    Env.reset()
+    Ui.load()
+    AutoWifi = require("hardcoveroffline/lib/auto_wifi")
+    _G.G_reader_settings = { isTrue = function() return false end }
+    Env.connected = false
+    AutoWifi.turned_on = false
+  end)
+
+  it("Needs attention closed", function()
+    decidedBook()
+    Env.connected = false
+    local pages = package.loaded["hardcoveroffline/lib/ui/page"]
+    local list
+    local saved = rawget(pages, "list")
+    pages.list = function(o) list = o return o end
+    Ui.app(App.services()):openAttention()
+    pages.list = saved
+    expect.eq(Env.connected, true)
+    list.close_callback()
+    expect.eq(Env.connected, false)
+    _G.G_reader_settings = nil
+  end)
+
+  it("the wizard with no new books", function()
+    local book = decidedBook()
+    App.sync(Fake:new(Fixtures.catalog({ book })))
+    local services = App.services(Fake:new(Fixtures.catalog({ book })))
+    services.store = setmetatable({ reviewItems = function() return {} end }, { __index = Store })
+    Env.connected = false
+    Ui.app(services):openWizard()
+    expect.eq(Env.connected, false)
+    _G.G_reader_settings = nil
+  end)
+
+  it("a send after the connection was lost over the cards connects again", function()
+    local book = decidedBook()
+    Env.connected = false
+    require("hardcoveroffline/lib/ui/sync_progress"):new(App.services(Fake:new(Fixtures.catalog({ book })))):confirmAndRun()
+    expect.eq(Env.connected, true)
+    expect.ok(Ui.lastWith("ok_callback"), "the confirm box, not an error")
+    AutoWifi.release()
+    _G.G_reader_settings = nil
+  end)
+end)
+
 describe("«Yes, this book» on a match by title", function()
   before_each(function()
     Env.reset()
@@ -554,7 +603,7 @@ describe("Offer to send when Wi-Fi is on", function()
     return Ui.lastWith("ok_callback")
   end
 
-  it("«Not now» keeps the offer and the close reminder quiet until tomorrow, on every book opened", function()
+  it("«Not now» keeps the offer and the close reminder quiet for a week, on every book opened", function()
     decidedBook()
     Env.connected = true
     local box = offered({ token = "t" })
@@ -566,7 +615,9 @@ describe("Offer to send when Wi-Fi is on", function()
     Store:meta("reminder_checked_on", "")
     expect.eq(Reminder.due(Store, Token), nil, "the reminder on close is quiet too")
     Env.clock.now = Env.clock.now + DAY
-    expect.ok(offered({ token = "t" }), "the next day the offer is back")
+    expect.eq(offered({ token = "t" }), nil, "nor the next day")
+    Env.clock.now = Env.clock.now + 6 * DAY
+    expect.ok(offered({ token = "t" }), "a week later the offer is back")
   end)
 
   it("a book finished offline is queued on close and offered by the file manager; the yes turns Wi-Fi on", function()
@@ -580,7 +631,7 @@ describe("Offer to send when Wi-Fi is on", function()
       return key == "summary" and { status = "complete" } or key == "partial_md5_checksum" and book.md5 or nil
     end }
     Env.connected = false
-    Reminder.snooze(Store)
+    Reminder.snooze(Store, 1)
 
     start(values, ui):onCloseDocument()
 
@@ -622,7 +673,7 @@ describe("Offer to send when Wi-Fi is on", function()
 
   it("a sync that went through ends the snooze: what is read after it is offered again", function()
     local book = decidedBook()
-    Reminder.snooze(Store)
+    Reminder.snooze(Store, 1)
     expect.ok(Reminder.snoozed(Store))
     App.sync(Fake:new(Fixtures.catalog({ book })))
     expect.eq(Reminder.snoozed(Store), false)

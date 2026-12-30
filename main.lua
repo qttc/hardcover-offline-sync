@@ -144,7 +144,7 @@ function HardcoverApp:runSync(services, opts)
 end
 
 -- Wi-Fi turned on outside KOReader sends no event, so open, resume and connect all ask; once per instance, and
--- not again that day after an answer: the plugin loads again for every book and would ask on each.
+-- not for some days after «Not now» (Settings): the plugin loads again for every book and would ask on each.
 -- A finished book is offered without Wi-Fi too: the yes turns it on.
 -- The ask reads the local journal only: no request goes out before the user agrees.
 function HardcoverApp:offerSync()
@@ -170,10 +170,11 @@ function HardcoverApp:offerSync()
   UIManager:show(ConfirmBox:new { text = text, ok_text = _("Send"), cancel_text = _("Not now"),
     ok_callback = function()
       -- A sync that goes through ends the snooze; one that fails must not ask again on every book opened.
-      Reminder.snooze(store)
+      Reminder.snooze(store, 1)
       self:withNetwork(function(services) self:runSync(services, { agreed = true }) end)
     end,
-    cancel_callback = function() Reminder.snooze(store) end, -- KOReader calls it on a tap outside too
+    -- KOReader calls it on a tap outside too
+    cancel_callback = function() Reminder.snooze(store, Reminder.snoozeDays(store)) end,
   })
 end
 
@@ -185,11 +186,15 @@ function HardcoverApp:withNetwork(open)
   end)
 end
 
--- New books go through their cards first, then everything is sent. The send builds the plan again: the
--- matcher's ISBN auto-accepts are decisions made after the wizard's build.
+-- The first sync goes through the cards of all books, then sends. After it what waits is sent at once: a new book
+-- must not hold it, the sync result names it, and Sync now opens its card once nothing else waits.
+-- The send builds the plan again: the matcher's ISBN auto-accepts are decisions made after the wizard's build.
 -- opts.agreed: the user saw what goes and tapped Sync now on waiting to send, no second ask.
 function HardcoverApp:startSync(opts)
   self:withNetwork(function(services)
+    if services.store:hasSuccessfulRun() and services.store:pendingCount() > 0 then
+      return self:runSync(services, opts)
+    end
     require("hardcoveroffline/lib/ui/wizard"):new(services):show(function()
       self:runSync(services, { reuse_fresh = true, agreed = opts and opts.agreed })
     end)
@@ -224,7 +229,9 @@ function HardcoverApp:openBookCard(on_saved)
     if not (item and item.candidates) and not services.store:activeLink(book_id) then
       services.matcher:matchAll({ book_id })
     end
-    require("hardcoveroffline/lib/ui/book_card").open(services, services.store:book(book_id), on_saved)
+    -- On the next tick: turning Wi-Fi off blocks for a moment, the screen under the card is redrawn first.
+    require("hardcoveroffline/lib/ui/book_card").open(services, services.store:book(book_id), on_saved,
+      function() UIManager:nextTick(AutoWifi.release) end)
   end)
 end
 

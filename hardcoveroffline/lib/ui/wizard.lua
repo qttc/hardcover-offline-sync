@@ -89,6 +89,7 @@ function Wizard:load(on_nothing_new)
   elseif on_nothing_new then
     on_nothing_new()
   else
+    AutoWifi.release()
     UIManager:show(InfoMessage:new { text = _("No new books: everything is sorted out.") })
   end
 end

@@ -38,6 +38,7 @@ end
 local function signInWithToken(token, on_done)
   Token:save(token)
   local me = NetworkMgr:isConnected() and Api:me()
+  AutoWifi.release()
   if me then
     User:remember(me)
   elseif not Token:saved() then
@@ -57,7 +58,10 @@ function SignIn.manual(on_done)
     description = HINT,
     hint = _("Token"),
     buttons = { {
-      { text = _("Cancel"), id = "close", callback = function() UIManager:close(dialog) end },
+      { text = _("Cancel"), id = "close", callback = function()
+        UIManager:close(dialog)
+        AutoWifi.release()
+      end },
       { text = _("Sign in"), is_enter_default = true, callback = function()
         local token = Token.clean(dialog:getInputText())
         if token then
@@ -87,13 +91,13 @@ function Flow:show()
       Page.paragraph(_("Waiting for confirmation…"), width),
     },
     buttons = { {
-      { text = _("Cancel"), callback = function() self:close() end },
+      { text = _("Cancel"), callback = function() self:cancel() end },
       { text = _("Enter token manually"), callback = function()
         self:close()
         SignIn.manual(self.on_done)
       end },
     } },
-    close_callback = function() self:close() end,
+    close_callback = function() self:cancel() end,
   }
   -- The poll timer dies with the page however it goes: closed by us, by KOReader, or on suspend.
   self.page.onCloseWidget = function(page)
@@ -101,7 +105,7 @@ function Flow:show()
     self.page = nil
     Page.onCloseWidget(page)
   end
-  self.page.onSuspend = function() self:close() end
+  self.page.onSuspend = function() self:cancel() end
   self.tick = function() Trapper:wrap(function() self:poll() end) end
   UIManager:show(self.page, "full")
   UIManager:scheduleIn(self.device.interval, self.tick)
@@ -116,6 +120,12 @@ function Flow:close()
   end
 end
 
+-- The sign-in ends here: close() alone hands over to the token dialog or to finish, which still need Wi-Fi.
+function Flow:cancel()
+  self:close()
+  AutoWifi.release()
+end
+
 function Flow:poll()
   local tokens, step = OAuth.poll(self.device)
   if not self.page then
@@ -127,7 +137,7 @@ function Flow:poll()
   if step == "wait" then
     return UIManager:scheduleIn(self.device.interval, self.tick)
   end
-  self:close()
+  self:cancel()
   notify(FAILURE[step] or T(_("Hardcover did not accept the sign-in: %1"), step))
 end
 
@@ -135,6 +145,7 @@ function Flow:finish(tokens)
   Token:saveOAuth(tokens)
   self:close()
   local me = Api:me()
+  AutoWifi.release()
   if me then
     User:remember(me)
   end
@@ -148,6 +159,7 @@ local function start(on_done)
   Trapper:wrap(function()
     local device = OAuth.startDevice()
     if not device then
+      AutoWifi.release()
       notify(_("Could not reach Hardcover. Check Wi-Fi and try again."))
       return
     end
