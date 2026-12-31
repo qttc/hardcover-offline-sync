@@ -110,6 +110,27 @@ describe("AutoWifi.whenConnected", function()
     assert.are.equal(0, inkview.netmgr, "the switch is off again")
   end)
 
+  it("turns the network switch on before connecting, so the firmware does not ask", function()
+    device.pocketbook = true
+    local seen
+    function network:turnOnWifiAndWaitForConnection(callback)
+      seen = inkview.netmgr
+      callback()
+    end
+    AutoWifi.whenConnected(function() end)
+    assert.are.equal(1, seen)
+    AutoWifi.release()
+    assert.are.equal(0, inkview.netmgr)
+  end)
+
+  it("turns the switch back off when the connection failed", function()
+    device.pocketbook, network.fails, network.connecting = true, true, {}
+    AutoWifi.whenConnected(function() end)
+    assert.are.equal(1, inkview.netmgr)
+    network.connecting:onCloseWidget()
+    assert.are.equal(0, inkview.netmgr)
+  end)
+
   it("turns off its own Wi-Fi on a firmware without the network switch calls", function()
     device.pocketbook, inkview.NetMgrStatus, inkview.NetMgr = true, nil, nil
     AutoWifi.whenConnected(function() end)
@@ -152,7 +173,7 @@ describe("AutoWifi.whenConnected", function()
     function network:disableWifi() inkview.network = 0 end
     AutoWifi.whenConnected(function() end)
     AutoWifi.release()
-    assert.are.same({ "connecting 0x0000 true", "connected 0x0202 true", "release 0x0000 true" }, notes)
+    assert.are.same({ "connecting 0x0000 true", "switch_on 0x0000 nil", "connected 0x0202 true", "release 0x0000 true" }, notes)
   end)
 
   it("leaves Wi-Fi the user turned on", function()

@@ -38,8 +38,8 @@ function AutoWifi.note(step, fields)
 end
 
 -- KOReader's PocketBook turnOffWifi only disconnects: the radio stays powered and the status bar keeps the Wi-Fi
--- icon on (device find 09.12). turnOnWifi powers it with WiFiPower(1), this undoes that. Connecting also turns the
--- network switch on (the firmware asks the user), and it was off before: the plugin leaves a switch that was on alone.
+-- icon on (device find 09.12). turnOnWifi powers it with WiFiPower(1), this undoes that. The network switch goes back
+-- off too: this runs only for Wi-Fi the plugin turned on.
 local function powerOff()
   if Device:isPocketBook() then
     local inkview = require("ffi/inkview")
@@ -57,6 +57,15 @@ local function isUsersWifiOn()
     return (netMgrStatus() or 0) > 0
   end
   return NetworkMgr:isWifiOn()
+end
+
+-- With the network switch off NetConnect opens the firmware's own «turn on Wi-Fi?» dialog; the tap already said yes.
+local function switchOn()
+  if Device:isPocketBook() and netMgrStatus() and netMgrStatus() <= 0 then
+    local started = Log.now()
+    local result = require("ffi/inkview").NetMgr(1)
+    AutoWifi.note("switch_on", { result = result, ms = Log.since(started) })
+  end
 end
 
 -- KOReader closes its «Connecting…» message with the attempt still pending on success and already dropped on failure.
@@ -90,6 +99,7 @@ function AutoWifi.whenConnected(callback)
   local ours = AutoWifi.turned_on or not isUsersWifiOn()
   local started = Log.now()
   AutoWifi.note("connecting", { ours = ours })
+  switchOn()
   local connecting = NetworkMgr:turnOnWifiAndWaitForConnection(function()
     AutoWifi.turned_on = ours
     AutoWifi.note("connected", { ours = ours, ms = Log.since(started) })

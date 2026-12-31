@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- PocketBook: with Wi-Fi off, the plugin turns it on itself. The reader's own question about Wi-Fi no longer comes on top of your tap.
+
 ## [0.4.2] - 2026-12-31
 
 ### Added
