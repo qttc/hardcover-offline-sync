@@ -12,7 +12,9 @@ describe("AutoWifi.whenConnected", function()
     device, power = { pocketbook = false }, nil
     function device:isPocketBook() return self.pocketbook end
     package.loaded["device"] = device
-    inkview = { network = 0, WiFiPower = function(on) power = on end }
+    inkview = { network = 0, netmgr = 0, WiFiPower = function(on) power = on end }
+    function inkview.NetMgrStatus() return inkview.netmgr end
+    function inkview.NetMgr(on) inkview.netmgr = on return 0 end
     function inkview.QueryNetwork() return inkview.network end
     package.loaded["ffi/inkview"] = inkview
     notes = {}
@@ -76,8 +78,8 @@ describe("AutoWifi.whenConnected", function()
     assert.is_false(AutoWifi.release(), "only once")
   end)
 
-  pending("leaves on the user's Wi-Fi whose connection was lost in sleep", function()
-    device.pocketbook, inkview.network = true, 0x0002
+  it("leaves on the user's Wi-Fi whose connection was lost in sleep", function()
+    device.pocketbook, inkview.network, inkview.netmgr = true, 0x0003, 1
     local runs = 0
     AutoWifi.whenConnected(function() runs = runs + 1 end)
     assert.are.equal(1, runs)
@@ -85,8 +87,8 @@ describe("AutoWifi.whenConnected", function()
     assert.is_nil(power)
   end)
 
-  pending("does not take the user's Wi-Fi over after a failed reconnect", function()
-    device.pocketbook, inkview.network, network.fails, network.connecting = true, 0x0002, true, {}
+  it("does not take the user's Wi-Fi over after a failed reconnect", function()
+    device.pocketbook, inkview.netmgr, network.fails, network.connecting = true, 1, true, {}
     AutoWifi.whenConnected(function() end)
     network.fails = false
     AutoWifi.whenConnected(function() end)
@@ -102,6 +104,14 @@ describe("AutoWifi.whenConnected", function()
 
   it("turns off Wi-Fi that was off although the NET_WIFI bit was set, as on PB634", function()
     device.pocketbook, inkview.network = true, 0x0003
+    AutoWifi.whenConnected(function() inkview.netmgr = 1 end) -- the firmware's own question turns the switch on
+    assert.is_true(AutoWifi.release())
+    assert.are.equal(0, power)
+    assert.are.equal(0, inkview.netmgr, "the switch is off again")
+  end)
+
+  it("turns off its own Wi-Fi on a firmware without the network switch calls", function()
+    device.pocketbook, inkview.NetMgrStatus, inkview.NetMgr = true, nil, nil
     AutoWifi.whenConnected(function() end)
     assert.is_true(AutoWifi.release())
     assert.are.equal(0, power)

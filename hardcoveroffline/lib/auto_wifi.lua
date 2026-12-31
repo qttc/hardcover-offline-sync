@@ -9,17 +9,18 @@ local Log = require("hardcoveroffline/lib/debug_log")
 -- turned_on: this plugin turned Wi-Fi on for the current action; release() turns it off again when it is over.
 local AutoWifi = { turned_on = false }
 
--- What may tell «on without a connection» from «off» on PocketBook, for the journal only until a device run shows
--- which one does. NetMgrStatus is in the SDK header but not in KOReader's, and may be missing from the firmware.
+-- The network switch of the PocketBook settings: 1 on, 0 or -1 off, nil when the firmware has no such call. Unlike
+-- QueryNetwork() it tells «off» (PB634). In the SDK header, not in KOReader's.
+local function netMgrStatus()
+  pcall(function() require("ffi").cdef("int NetMgr(int status); int NetMgrStatus(void);") end)
+  local ok, status = pcall(function() return tonumber(require("ffi/inkview").NetMgrStatus()) end)
+  return ok and status or nil
+end
+
 local function probe(fields)
-  local inkview = require("ffi/inkview")
-  fields.network = ("0x%04x"):format(inkview.QueryNetwork())
-  local ok, status = pcall(function()
-    require("ffi").cdef("int NetMgrStatus(void);")
-    return tonumber(inkview.NetMgrStatus())
-  end)
-  fields.netmgr = ok and status or "none"
-  local file = io.open("/sys/class/net/eth0/operstate")
+  fields.network = ("0x%04x"):format(require("ffi/inkview").QueryNetwork())
+  fields.netmgr = netMgrStatus() or "none"
+  local file = io.open("/sys/class/net/eth0/operstate") -- the interface is gone while the radio is off
   fields.eth0 = file and file:read("*l") or "none"
   if file then
     file:close()
@@ -46,18 +47,25 @@ function AutoWifi.note(step, fields)
 end
 
 -- KOReader's PocketBook turnOffWifi only disconnects: the radio stays powered and the status bar keeps the Wi-Fi
--- icon on (device find 09.12). turnOnWifi powers it with WiFiPower(1), this undoes that.
-local function powerOffRadio()
+-- icon on (device find 09.12). turnOnWifi powers it with WiFiPower(1), this undoes that. Connecting also turns the
+-- network switch on (the firmware asks the user), and it was off before: the plugin leaves a switch that was on alone.
+local function powerOff()
   if Device:isPocketBook() then
-    require("ffi/inkview").WiFiPower(0)
+    local inkview = require("ffi/inkview")
+    inkview.WiFiPower(0)
+    if netMgrStatus() == 1 then
+      inkview.NetMgr(0)
+    end
   end
 end
 
--- Before the plugin connects: is the user's Wi-Fi on, only without a connection (sleep drops it)? PocketBook gives no
--- known answer: the NET_WIFI bit of QueryNetwork() is set with Wi-Fi off too (PB634, 31.12.2026). Until there is one,
--- Wi-Fi the plugin had to connect counts as its own: turned off once too often costs a tap, left on costs the battery.
+-- Before the plugin connects: is the user's Wi-Fi on, only without a connection (sleep drops it)? KOReader's
+-- isWifiOn means a connection on PocketBook, and the NET_WIFI bit of QueryNetwork() is set with Wi-Fi off too.
 local function isUsersWifiOn()
-  return not Device:isPocketBook() and NetworkMgr:isWifiOn()
+  if Device:isPocketBook() then
+    return (netMgrStatus() or 0) > 0
+  end
+  return NetworkMgr:isWifiOn()
 end
 
 -- KOReader closes its «Connecting…» message with the attempt still pending on success and already dropped on failure.
@@ -65,7 +73,7 @@ local function powerOffOnFailure(connecting, started)
   connecting.onCloseWidget = function(widget)
     if not NetworkMgr.pending_connection then
       AutoWifi.turned_on = false
-      powerOffRadio()
+      powerOff()
       AutoWifi.note("failed", { ms = Log.since(started) })
     end
     return InfoMessage.onCloseWidget(widget)
@@ -109,7 +117,7 @@ function AutoWifi.release()
   end
   AutoWifi.turned_on = false
   NetworkMgr:disableWifi()
-  powerOffRadio()
+  powerOff()
   AutoWifi.note("release", { ours = true })
   return true
 end
