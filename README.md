@@ -4,7 +4,7 @@ A KOReader plugin that keeps your reading history on the device and sends it to 
 
 It is built for e-readers that stay offline most of the time. On PocketBook, for example, KOReader cannot turn Wi-Fi on by itself, so plugins that send progress on every page turn quietly lose it. This plugin reads KOReader's own statistics instead and sends each reading day with its real date.
 
-Status: 0.4.1. It is in use on a PocketBook 634; other devices have not been tested yet. Reports from Kobo, Kindle and Android users are welcome.
+Status: 0.4.2. It is in use on a PocketBook 634; other devices have not been tested yet. Reports from Kobo, Kindle and Android users are welcome.
 
 ## Who it is for
 
@@ -74,6 +74,8 @@ The plugin can live next to the original hardcoverapp.koplugin: it has its own m
 What goes to Hardcover: the book and edition you linked, status, start and finish dates, ratings, quotes and notes you add through the plugin, and progress per reading day (page number in the Hardcover edition and the date). Reads are created with the visibility you choose in Settings → Visibility on Hardcover. To find matches, the plugin also sends ISBNs and titles of your books to Hardcover search.
 
 What stays on the device: KOReader statistics, file names and paths, the journal (`koreader/settings/hardcoveroffline.sqlite3`) and the sign-in (`koreader/settings/hardcoveroffline_settings.lua`). The plugin talks only to Hardcover; there is no analytics or other server.
+
+KOReader v2026.07.1, the version the plugin is made for, does not check the server's certificate on HTTPS requests. Someone who controls the Wi-Fi network could pose as Hardcover and read the sign-in and what is sent, so sign in and sync on a network you trust. KOReader's development version has the check; the plugin will get it with the update.
 
 The debug journal (`koreader/settings/hardcoveroffline.log`, at most 1 MB) records event names, internal ids, counts, dates, durations, states and error codes. Titles, authors, quotes, tokens and file paths are stripped before writing. It does include Hardcover book and edition ids, which identify books in the public catalog, so look through it before posting it publicly. It is on by default in 0.x builds; turn it off in Settings → Debug journal. Settings → Export debug journal copies it to `koreader/hardcoveroffline-debug.log`, where a USB connection finds it.
 

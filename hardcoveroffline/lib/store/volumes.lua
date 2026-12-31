@@ -35,6 +35,18 @@ function Volumes:volumeGroup(book_id)
   return #members > 1 and members or nil
 end
 
+-- A volume group is one book under its lead, the last volume; leads caches it per group.
+function Volumes:leadOf(row, leads)
+  if not row.volume_group then
+    return row
+  end
+  if not leads[row.volume_group] then
+    local members = self:volumeGroup(row.book_id)
+    leads[row.volume_group] = members and members[#members] or row
+  end
+  return leads[row.volume_group]
+end
+
 -- The first and last reading day of a book's active link, as timestamps: what dates its status events.
 function Volumes:readingSpan(book_id)
   return self.queryRow([[

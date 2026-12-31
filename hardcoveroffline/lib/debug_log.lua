@@ -79,15 +79,6 @@ function Log.event(name, fields)
   end)
 end
 
-local function finish(name, start, ...)
-  Log.event(name, { ms = math.floor(now() - start) })
-  return ...
-end
-
-function Log.timed(name, fn, ...)
-  return finish(name, now(), fn(...))
-end
-
 -- For callers that log ms together with their own fields: start = Log.now(), then ms = Log.since(start).
 Log.now = now
 

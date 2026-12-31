@@ -20,14 +20,10 @@ local JOURNAL_QUOTE = "quote"
 
 local JournalDialog = InputDialog:extend {
   allow_newline = true,
-  results = {},
   title = _("New journal entry"),
   padding = 10,
 
   event_type = JOURNAL_NOTE,
-  pages = nil,
-  page = nil,
-  edition_id = nil,
   tags = {},
   hidden_tags = {},
   privacy_setting_id = 1,
@@ -51,11 +47,8 @@ function JournalDialog:init()
   self:setModified()
   self.save_callback = function()
     return self.save_dialog_callback({
-      book_id = self.book_id,
-      edition_id = self.edition_id,
       text = self.note_input:getText(),
       page = self.page,
-      pages = self.pages,
       event_type = self.event_type,
       privacy_setting_id = self.privacy_setting_id,
       tags = comma_split(self.tag_field.text),

@@ -21,4 +21,13 @@ function TableUtil.map(t, cb)
   return result
 end
 
+-- The smaller and the larger of two values; nil is no value.
+function TableUtil.least(a, b)
+  return a and (not b or a < b) and a or b
+end
+
+function TableUtil.greatest(a, b)
+  return a and (not b or a > b) and a or b
+end
+
 return TableUtil

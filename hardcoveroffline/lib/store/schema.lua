@@ -95,7 +95,8 @@ return {
   function(store)
     for _, row in ipairs(store.queryRows("SELECT id, payload, sent_payload, next_payload FROM action")) do
       store.run("UPDATE action SET payload = ?, sent_payload = ?, next_payload = ? WHERE id = ?",
-        store.encode(row.payload), store.encode(row.sent_payload), row.next_payload and store.encode(json.decode(row.next_payload)), row.id)
+        store.encode(row.payload), store.encode(row.sent_payload),
+        row.next_payload and store.encode(json.decode(row.next_payload)), row.id)
     end
   end,
   -- The sync result reads what one run sent.

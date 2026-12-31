@@ -1,15 +1,24 @@
--- Book-level actions of the open document: the local journal of status, rating and quotes.
+-- Book-level actions of the open document: the local journal of status, rating, quotes and reading days.
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
+local logger = require("logger")
+local time = require("ui/time")
 
 local _ = require("hardcoveroffline/lib/l10n")
 local FINISHED = require("hardcoveroffline/lib/constants/hardcover").STATUS.FINISHED
+local Log = require("hardcoveroffline/lib/debug_log")
+local SETTING = require("hardcoveroffline/lib/constants/settings")
 
 local Hardcover = {}
 Hardcover.__index = Hardcover
 
 function Hardcover:new(o)
   return setmetatable(o, self)
+end
+
+-- «Not now» on the offer to send was about the reading before the finish.
+local function endSnooze(store)
+  store:meta("sync_snoozed_until", 0)
 end
 
 -- Without a confirmed link the action has nowhere to go: status and rating wait in plan_item for the wizard.
@@ -45,7 +54,7 @@ function Hardcover:recordStatus(file, status_id, source)
     source = source,
   }, "status", status_id)
   if saved and status_id == FINISHED then
-    self.settings:store():meta("sync_snoozed_until", 0) -- «Not now» was about the reading before the finish
+    endSnooze(self.settings:store())
   end
   return saved
 end
@@ -77,6 +86,42 @@ function Hardcover:recordJournalEntry(file, entry, pct, edition_pages)
   })
 end
 
+-- KOReader marks a book finished in the sidecar without an event. The next plan would notice, but the user is asked
+-- to send right after the last page, so the status is queued now.
+function Hardcover:recordFinish(store, book, days)
+  local summary = self.ui.doc_settings:readSetting("summary")
+  -- No sidecar status seen yet: the first plan only takes it as the baseline.
+  if not summary or summary.status ~= "complete" or not book.sidecar_status or book.sidecar_status == "complete" then
+    return
+  end
+  local Planner = require("hardcoveroffline/lib/sync/planner")
+  Planner:new({ store = store }):followSidecar({ id = book.id, status = summary.status },
+    store:planItem(book.id) or {}, store:activeLink(book.id), days)
+  endSnooze(store)
+  self.settings:updateSetting(SETTING.FINISH_WAITING, true)
+end
+
+-- Days are copied from statistics, so a reset or disabled statistics plugin later loses nothing.
+function Hardcover:recordDays(on)
+  local md5 = self.ui.doc_settings and self.ui.doc_settings:readSetting("partial_md5_checksum")
+  local store = md5 and self.settings:store()
+  local book = store and store:bookByMd5(md5)
+  if book and store:activeLink(book.id) then
+    local started, days = time.now(), {}
+    local ok, err = pcall(store.transaction, store, function()
+      days = require("hardcoveroffline/lib/sources/koreader"):deriveDays(md5, self.ui)
+      self:recordFinish(store, book, days)
+    end)
+    if not ok then
+      logger.warn("Hardcover: deriveDays failed", err)
+      Log.event("error", { where = "close_book", message = err })
+    end
+    local ms = time.to_ms(time.since(started))
+    logger.dbg("Hardcover: deriveDays", ms, "ms")
+    Log.event("close_book", { book_id = book.id, days = #days, ms = ms, on = on })
+  end
+end
+
 function Hardcover:showJournalDialog(text, raw_page, event_type)
   local link = self.settings:currentLink()
   if not (link and link.confirmed == 1) then
@@ -93,7 +138,6 @@ function Hardcover:showJournalDialog(text, raw_page, event_type)
   dialog = JournalDialog:new {
     input = text,
     event_type = event_type,
-    edition_id = link.hc_edition_id,
     page = page,
     pages = edition_pages,
     privacy_setting_id = tonumber(self.settings:store():meta("privacy")) or 1,

@@ -99,6 +99,21 @@ function Token:signInExpiry(now)
   end
 end
 
+-- Asks for a new pair and saves it. A second refresh with the same token would revoke the chain: while one is
+-- out, another request gets nil and "busy" and waits for the next run.
+local function refresh(self, oauth)
+  if self.refreshing then
+    return nil, "busy"
+  end
+  self.refreshing = true
+  local tokens, err = require("hardcoveroffline/lib/oauth").refresh(oauth.refresh)
+  self.refreshing = nil
+  if tokens then
+    self:saveOAuth(tokens)
+  end
+  return tokens, err
+end
+
 -- The token for a request, refreshed first when it expires within the hour. nil and "invalid_grant" means the
 -- chain is dead and the user signs in again; nil and anything else, the refresh did not get through.
 function Token:fresh()
@@ -110,18 +125,13 @@ function Token:fresh()
   if not OAuth.needsRefresh(oauth) then
     return oauth.access
   end
-  -- A second refresh with the same token would revoke the chain: a request made meanwhile waits for the next run.
-  if self.refreshing then
-    return nil, "busy"
-  end
-  self.refreshing = true
-  local tokens, err = OAuth.refresh(oauth.refresh)
-  self.refreshing = nil
+  local tokens, err = refresh(self, oauth)
   if tokens then
-    self:saveOAuth(tokens)
     return tokens.access
   end
-  if err ~= "invalid_grant" and OAuth.now() < oauth.expires_at then
+  -- A refresh that did not get through leaves the access token good until it expires.
+  local unreached = err ~= "invalid_grant" and err ~= "busy"
+  if unreached and OAuth.now() < oauth.expires_at then
     return oauth.access
   end
   return nil, err
@@ -136,14 +146,8 @@ function Token:tryRefreshOnce()
     self:forget()
     return nil, "invalid_grant"
   end
-  if self.refreshing then
-    return nil, "busy"
-  end
-  self.refreshing = true
-  local tokens, err = require("hardcoveroffline/lib/oauth").refresh(oauth.refresh)
-  self.refreshing = nil
+  local tokens, err = refresh(self, oauth)
   if tokens then
-    self:saveOAuth(tokens)
     return true
   end
   if err == "invalid_grant" then

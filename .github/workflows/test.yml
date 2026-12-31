@@ -2,13 +2,16 @@ name: Test
 
 on: [ push, pull_request ]
 
+permissions:
+  contents: read
+
 jobs:
   busted:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Run Busted
-        uses: lunarmodules/busted@v2.2.0
+        uses: lunarmodules/busted@02f31a9c103a44e166617cfdb6ba1b8994a9c912 # v2.2.0
 

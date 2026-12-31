@@ -163,18 +163,14 @@ local function isEbook(edition)
   return format:find("e%-?book") or format:find("kindle") or format:find("epub")
 end
 
-local function editionRank(edition, language)
-  local code = edition.language and edition.language.code2
-  return (isEbook(edition) and 4 or 0) + ((edition.pages or 0) > 0 and 2 or 0)
-    + (language and code == language and 1 or 0)
-end
-
--- language: code2 of the local book when known.
-function Matcher:editions(hc_book_id, language)
+-- Ebooks first, then editions with a page count; inside each the order findEditions gave: the user's own, then
+-- the most popular.
+function Matcher:editions(hc_book_id)
   local editions = self.api:findEditions(hc_book_id, self.user_id) or {}
   local ranks = {}
   for i, edition in ipairs(editions) do
-    ranks[edition] = editionRank(edition, language) * 10000 - i
+    local rank = (isEbook(edition) and 2 or 0) + ((edition.pages or 0) > 0 and 1 or 0)
+    ranks[edition] = rank * 10000 - i
   end
   table.sort(editions, function(a, b) return ranks[a] > ranks[b] end)
   return editions

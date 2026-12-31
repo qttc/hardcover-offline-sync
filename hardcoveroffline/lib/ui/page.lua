@@ -27,7 +27,8 @@ end
 
 -- Fullscreen frame shared by every screen of the wizard and the sync: title bar, body, buttons pinned to the bottom.
 -- A body of full-width rows sets padding and spacing to 0.
-local Page = InputContainer:extend { covers_fullscreen = true, padding = Size.padding.large, spacing = Size.padding.large }
+local Page = InputContainer:extend { covers_fullscreen = true, padding = Size.padding.large,
+  spacing = Size.padding.large }
 
 -- Leaves room for the scroll bar, so the same widgets fit whether the body scrolls or not.
 function Page.contentWidth()
@@ -115,6 +116,13 @@ function Page:onCloseWidget()
   self:free()
 end
 
+-- For a page whose init reads its data: builds it again in place.
+function Page:rebuild()
+  self:free()
+  self:init()
+  UIManager:setDirty(self, "ui")
+end
+
 -- Changes text, enabled state or checkmark of a button in place and refreshes only its rectangle.
 function Page:redrawButton(button, text, enabled)
   local region = button.dimen and button.dimen:copy()
@@ -158,9 +166,9 @@ askQuery = function(menu, query, on_search)
   dialog:onShowKeyboard()
 end
 
--- Fullscreen list: a tap runs the item's callback with the menu; on_search adds a search row on top
--- (and the title bar icon). A short list gets fewer, taller rows (Menu sizes its font by rows per page);
--- a long one keeps the user's rows-per-page setting.
+-- Fullscreen list: a tap runs the item's callback with the menu, a row without one only informs. on_search adds a
+-- search row on top (and the title bar icon). A short list gets fewer, taller rows (Menu sizes its font by rows per
+-- page); a long one keeps the user's rows-per-page setting.
 function Page.list(o)
   local menu
   local rows = #o.items + (o.on_search and 1 or 0)
@@ -170,7 +178,9 @@ function Page.list(o)
     title_bar_left_icon = o.on_search and "appbar.search", close_callback = o.close_callback,
     onLeftButtonTap = function() askQuery(menu, o.query, o.on_search) end,
     onMenuSelect = function(_, item)
-      item.callback(menu)
+      if item.callback then
+        item.callback(menu)
+      end
       return true
     end }
   if o.on_search then

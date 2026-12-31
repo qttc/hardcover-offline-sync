@@ -19,6 +19,13 @@ function SyncProgress:new(o)
   return setmetatable(o or {}, self)
 end
 
+-- A sync screen of its own for the services ({ store, planner, engine, matcher }) of another screen: new() would
+-- turn that screen's own table into this one.
+function SyncProgress.from(services)
+  return SyncProgress:new { store = services.store, planner = services.planner, engine = services.engine,
+    matcher = services.matcher }
+end
+
 -- A failed shelf read stops the sync: sending without the reconcile could overwrite newer state on Hardcover.
 function SyncProgress.showError(err)
   AutoWifi.release()
@@ -41,7 +48,11 @@ function SyncProgress:buildAndConfirm(opts)
   -- A plan built moments ago with no decision since (the wizard found nothing new) is reused: one shelf read less.
   local Planner = require("hardcoveroffline/lib/sync/planner")
   if not (opts.reuse_fresh and Planner.shelfFresh()) then
+    local info = InfoMessage:new { text = _("Preparing to send…") }
+    UIManager:show(info)
+    UIManager:forceRePaint()
     local summary, err = self.planner:build()
+    UIManager:close(info)
     if not summary then
       return SyncProgress.showError(err)
     end

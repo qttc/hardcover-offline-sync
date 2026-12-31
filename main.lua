@@ -1,8 +1,6 @@
 local DataStorage = require("datastorage")
 local Dispatcher = require("dispatcher")
-local logger = require("logger")
 local time = require("ui/time")
-local T = require("ffi/util").template
 
 local NetworkMgr = require("ui/network/manager")
 local Trapper = require("ui/trapper")
@@ -20,6 +18,7 @@ local Hardcover = require("hardcoveroffline/lib/hardcover")
 local Log = require("hardcoveroffline/lib/debug_log")
 local HardcoverSettings = require("hardcoveroffline/lib/hardcover_settings")
 local Token = require("hardcoveroffline/lib/token")
+local SETTING = require("hardcoveroffline/lib/constants/settings")
 local User = require("hardcoveroffline/lib/user")
 
 local HardcoverMenu = require("hardcoveroffline/lib/ui/hardcover_menu")
@@ -32,9 +31,6 @@ local HardcoverApp = WidgetContainer:extend {
 }
 
 local HIGHLIGHT_MENU_NAME = "13_0_make_hardcoveroffline_highlight_item"
-
--- Settings key: a finished book waits. Read on every book opened offline, where a journal query would cost.
-local FINISH_WAITING = "finish_waiting"
 
 function HardcoverApp:init()
   local started = time.now()
@@ -68,7 +64,7 @@ function HardcoverApp:init()
   Log.event("init", { ms = time.to_ms(time.since(started)), lang = G_reader_settings:readSetting("language") or "en",
     version = table.concat(require("hardcoveroffline/lib/version"), ".") })
   -- The file manager opens after a book closes and sends no onReaderReady.
-  if not self.ui.document and self.settings:readSetting(FINISH_WAITING) then
+  if not self.ui.document and self.settings:readSetting(SETTING.FINISH_WAITING) then
     UIManager:nextTick(function() return self.ui and self:offerSync() end)
   end
 end
@@ -76,7 +72,7 @@ end
 -- A rejected JWT gets one refresh first; only a dead refresh chain (invalid_grant) forgets the account, then the
 -- menu offers «Sign in to Hardcover» again and the journal keeps working. ERROR.TOKEN is that verdict already.
 function HardcoverApp:onApiError(err)
-  local message = type(err) == "table" and err.message or tostring(err)
+  local message = tostring(type(err) == "table" and err.message or err)
   local dead = message:find(HARDCOVER.ERROR.TOKEN, 1, true)
   local invalid = dead or _t.dig(err, "extensions", "code") == HARDCOVER.ERROR.JWT or message:find("JWT", 1, true)
   if not (invalid and Token:saved()) then
@@ -95,31 +91,7 @@ function HardcoverApp:onApiError(err)
   })
 end
 
--- Second in Tools, right after Reading insights (first without it). Insights moves itself to the top a second
--- after start; placed after it or first, Hardcover ends up second either way.
-local function placeInTools(order_module)
-  local ok, order = pcall(require, order_module)
-  local tools = ok and order.tools
-  if not tools then
-    return
-  end
-  local at = 1
-  for i = #tools, 1, -1 do
-    if tools[i] == "hardcoveroffline" then
-      table.remove(tools, i)
-    end
-  end
-  for i, key in ipairs(tools) do
-    if key == "reading_insights_popup" then
-      at = i + 1
-    end
-  end
-  table.insert(tools, at, "hardcoveroffline")
-end
-
 function HardcoverApp:addToMainMenu(menu_items)
-  placeInTools("ui/elements/reader_menu_order")
-  placeInTools("ui/elements/filemanager_menu_order")
   menu_items.hardcoveroffline = self.menu:mainMenu()
 end
 
@@ -140,47 +112,45 @@ end
 
 -- A confirmation in sync_progress or the offer below is the only way anything leaves the device.
 function HardcoverApp:runSync(services, opts)
-  require("hardcoveroffline/lib/ui/sync_progress"):new(services):confirmAndRun(opts)
+  require("hardcoveroffline/lib/ui/sync_progress").from(services):confirmAndRun(opts)
 end
 
 -- Wi-Fi turned on outside KOReader sends no event, so open, resume and connect all ask; once per instance, and
 -- not for some days after «Not now» (Settings): the plugin loads again for every book and would ask on each.
--- A finished book is offered without Wi-Fi too: the yes turns it on.
--- The ask reads the local journal only: no request goes out before the user agrees.
+-- What is asked and when it keeps quiet: Reminder.offer.
 function HardcoverApp:offerSync()
-  local connected, finish_waiting = NetworkMgr:isConnected(), self.settings:readSetting(FINISH_WAITING)
+  local connected, finish_waiting = NetworkMgr:isConnected(), self.settings:readSetting(SETTING.FINISH_WAITING)
   if self.sync_offered or not (connected or finish_waiting) or not Token:get() then
     return
   end
   local store, Reminder = self.settings:store(), require("hardcoveroffline/lib/reminder")
-  local pending = store:pendingSince()
-  if finish_waiting and not pending.finished then
-    self.settings:updateSetting(FINISH_WAITING, false)
+  local text, finished = Reminder.offer(store, connected)
+  if finish_waiting and not finished then
+    self.settings:updateSetting(SETTING.FINISH_WAITING, false)
   end
-  if Reminder.snoozed(store) or store:pendingCount() == 0 or not (connected or pending.finished) then
+  if not text then
     return
   end
   self.sync_offered = true
-  local text = T(_("Hardcover: %1 waiting to send. Send now?\n\nYou can stop at any time."),
-    Reminder.what(pending.days))
-  if pending.finished then
-    text = _("You finished a book. Send it to Hardcover?")
-      .. (connected and "" or "\n\n" .. _("Wi-Fi turns on only for the sync."))
-  end
+  Log.event("offer", { step = "shown", finished = finished, connected = connected })
   UIManager:show(ConfirmBox:new { text = text, ok_text = _("Send"), cancel_text = _("Not now"),
     ok_callback = function()
       -- A sync that goes through ends the snooze; one that fails must not ask again on every book opened.
       Reminder.snooze(store, 1)
+      Log.event("offer", { step = "send" })
       self:withNetwork(function(services) self:runSync(services, { agreed = true }) end)
     end,
     -- KOReader calls it on a tap outside too
-    cancel_callback = function() Reminder.snooze(store, Reminder.snoozeDays(store)) end,
+    cancel_callback = function()
+      Reminder.snooze(store, Reminder.snoozeDays(store))
+      Log.event("offer", { step = "not_now", days = Reminder.snoozeDays(store) })
+    end,
   })
 end
 
 -- The user id may be fetched on the first sync, so the services are built inside Trapper too.
 function HardcoverApp:withNetwork(open)
-  self.sync_offered = true
+  self.sync_offered = true -- the user is already at it: the offer must not come on top when Wi-Fi connects
   AutoWifi.whenConnected(function()
     Trapper:wrap(function() open(self:syncServices()) end)
   end)
@@ -248,6 +218,7 @@ function HardcoverApp:onReaderReady()
 end
 
 function HardcoverApp:onResume()
+  AutoWifi.note("resume")
   self:remind()
   self:offerSync()
 end
@@ -267,7 +238,7 @@ end
 function HardcoverApp:onSuspend()
   self:stopEngine()
   if self.ui.document then
-    self:recordDays("suspend")
+    self.hardcover:recordDays("suspend")
   end
 end
 
@@ -279,44 +250,8 @@ end
 
 function HardcoverApp:onCloseDocument()
   freeCover()
-  self:recordDays("close")
+  self.hardcover:recordDays("close")
   self:remind()
-end
-
--- KOReader marks a book finished in the sidecar without an event. The next plan would notice, but the user is asked
--- to send right after the last page, so the status is queued now.
-function HardcoverApp:recordFinish(store, book, days)
-  local summary = self.ui.doc_settings:readSetting("summary")
-  -- No sidecar status seen yet: the first plan only takes it as the baseline.
-  if not summary or summary.status ~= "complete" or not book.sidecar_status or book.sidecar_status == "complete" then
-    return
-  end
-  local Planner = require("hardcoveroffline/lib/sync/planner")
-  Planner:new({ store = store, api = Api }):followSidecar({ id = book.id, status = summary.status },
-    store:planItem(book.id) or {}, store:activeLink(book.id), days)
-  store:meta("sync_snoozed_until", 0) -- «Not now» was about the reading before the finish
-  self.settings:updateSetting(FINISH_WAITING, true)
-end
-
--- Days are copied from statistics, so a reset or disabled statistics plugin later loses nothing.
-function HardcoverApp:recordDays(on)
-  local md5 = self.ui.doc_settings and self.ui.doc_settings:readSetting("partial_md5_checksum")
-  local store = md5 and self.settings:store()
-  local book = store and store:bookByMd5(md5)
-  if book and store:activeLink(book.id) then
-    local started, days = time.now(), {}
-    local ok, err = pcall(store.transaction, store, function()
-      days = require("hardcoveroffline/lib/sources/koreader"):deriveDays(md5, self.ui)
-      self:recordFinish(store, book, days)
-    end)
-    if not ok then
-      logger.warn("Hardcover: deriveDays failed", err)
-      Log.event("error", { where = "close_book", message = err })
-    end
-    local ms = time.to_ms(time.since(started))
-    logger.dbg("Hardcover: deriveDays", ms, "ms")
-    Log.event("close_book", { book_id = book.id, days = #days, ms = ms, on = on })
-  end
 end
 
 -- Shown on the next tick: the file manager opens after the close and would cover a message shown now.
@@ -327,7 +262,7 @@ function HardcoverApp:remind()
     return Log.event("error", { where = "reminder", message = tostring(text):sub(1, 200) })
   end
   if finished then
-    self.settings:updateSetting(FINISH_WAITING, true)
+    self.settings:updateSetting(SETTING.FINISH_WAITING, true)
   end
   if text then
     Log.event("reminder", { ms = time.to_ms(time.since(started)) })

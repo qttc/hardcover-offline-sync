@@ -73,13 +73,6 @@ function BookCard:onCloseWidget()
   end
 end
 
--- After a new match: the header (volume line) and the rows change together.
-function BookCard:rebuild()
-  self:free()
-  self:init()
-  UIManager:setDirty(self, "ui")
-end
-
 -- A chooser changed the draft: save it and redraw only the rows whose value moved.
 function BookCard:changed()
   CardDraft.save(self.store, self.draft)
@@ -103,8 +96,8 @@ function BookCard:header(width)
     end
   end
   if draft.item.state == "needs_confirm" and draft.link and draft.link.method ~= "title" then
-    table.insert(group, paragraph(_("Check the link: this Hardcover book is also linked to another book on the reader."),
-      inner, nil, true))
+    table.insert(group, paragraph(
+      _("Check the link: this Hardcover book is also linked to another book on the reader."), inner, nil, true))
   end
   return FrameContainer:new { bordersize = 0, padding = Size.padding.default, padding_left = Size.padding.large,
     padding_right = Size.padding.large, group }

@@ -136,7 +136,8 @@ function Plate.bar(pct, tick, width)
   return Bar:new { pct = pct, tick = tick, dimen = Geom:new { w = width, h = scaled(23) } }
 end
 
-local ROMAN = { { 100, "c" }, { 90, "xc" }, { 50, "l" }, { 40, "xl" }, { 10, "x" }, { 9, "ix" }, { 5, "v" }, { 4, "iv" }, { 1, "i" } }
+local ROMAN = { { 100, "c" }, { 90, "xc" }, { 50, "l" }, { 40, "xl" }, { 10, "x" }, { 9, "ix" }, { 5, "v" },
+  { 4, "iv" }, { 1, "i" } }
 
 function Plate.roman(n)
   local text = ""
@@ -218,7 +219,8 @@ end
 
 function Plate.group(label, count, width)
   local dimen = Geom:new { w = width, h = scaled(30) }
-  local group = OverlapGroup:new { dimen = dimen, LeftContainer:new { dimen = dimen, Plate.kicker(label, width, "left") } }
+  local group = OverlapGroup:new { dimen = dimen,
+    LeftContainer:new { dimen = dimen, Plate.kicker(label, width, "left") } }
   if count then
     table.insert(group, RightContainer:new { dimen = dimen, Plate.kicker(tostring(count), width, "left") })
   end

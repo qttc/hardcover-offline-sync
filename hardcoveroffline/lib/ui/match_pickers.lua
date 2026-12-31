@@ -104,7 +104,7 @@ function MatchPickers.pickEdition(card)
     end)
     local mapping = CardDraft.pageMapping(card.stats and card.stats.last, link.edition_pages)
     if mapping then
-      table.insert(items, 1, { text = _("Page mapping"), mandatory = mapping, dim = true, callback = function() end })
+      table.insert(items, 1, { text = _("Page mapping"), mandatory = mapping, dim = true })
     end
     UIManager:show(Page.list { title = _("Edition"), subtitle = card.book.title, items = items })
   end)
