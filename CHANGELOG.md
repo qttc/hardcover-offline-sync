@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.3] - 2026-12-31
 
 ### Changed
 
@@ -156,7 +156,8 @@ First version of Hardcover Offline Sync as its own plugin, built on hardcoverapp
 
 Versions before 0.1.0 belong to the original plugin; see the [hardcoverapp.koplugin changelog](https://github.com/Billiam/hardcoverapp.koplugin/blob/main/CHANGELOG.md).
 
-[Unreleased]: https://github.com/qttc/hardcover-offline-sync/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/qttc/hardcover-offline-sync/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/qttc/hardcover-offline-sync/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/qttc/hardcover-offline-sync/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/qttc/hardcover-offline-sync/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/qttc/hardcover-offline-sync/compare/v0.1.0...v0.4.0
