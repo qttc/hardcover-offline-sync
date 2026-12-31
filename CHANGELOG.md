@@ -150,6 +150,8 @@ First version of Hardcover Offline Sync as its own plugin, built on hardcoverapp
 
 Versions before 0.1.0 belong to the original plugin; see the [hardcoverapp.koplugin changelog](https://github.com/Billiam/hardcoverapp.koplugin/blob/main/CHANGELOG.md).
 
-[Unreleased]: https://github.com/qttc/hardcover-offline-sync/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/qttc/hardcover-offline-sync/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/qttc/hardcover-offline-sync/compare/v0.4.1...v0.4.2
+[0.4.1]: https://github.com/qttc/hardcover-offline-sync/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/qttc/hardcover-offline-sync/compare/v0.1.0...v0.4.0
 [0.1.0]: https://github.com/qttc/hardcover-offline-sync/releases/tag/v0.1.0
