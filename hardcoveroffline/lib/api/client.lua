@@ -7,6 +7,7 @@ local NetworkManager = require("ui/network/manager")
 local Trapper = require("ui/trapper")
 
 local HARDCOVER = require("hardcoveroffline/lib/constants/hardcover")
+local Log = require("hardcoveroffline/lib/debug_log")
 local Token = require("hardcoveroffline/lib/token")
 local VERSION = require("hardcoveroffline/lib/version")
 
@@ -96,6 +97,7 @@ function Client:query(query, variables)
   -- A gateway's error page, a Wi-Fi login page or a throttled request: the record is not at fault, it goes next time.
   if not ok or type(data) ~= "table" or TRANSIENT[code] then
     logger.dbg("Hardcover: no answer from the API", code)
+    Log.event("api", { result = "no_answer", code = code })
     return nil, { completed = false }
   end
   if data.data then

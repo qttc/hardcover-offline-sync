@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format is based on 
 
 - Settings → Ask again after «Not now», 1 to 365 days, 7 by default.
 - The sync result names the new books that wait in the wizard.
+- Debug journal: every step of the Wi-Fi connection, the offer to send with its answer, and requests Hardcover did not answer.
 
 ### Changed
 

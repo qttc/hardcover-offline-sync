@@ -132,14 +132,19 @@ function HardcoverApp:offerSync()
     return
   end
   self.sync_offered = true
+  Log.event("offer", { step = "shown", finished = finished, connected = connected })
   UIManager:show(ConfirmBox:new { text = text, ok_text = _("Send"), cancel_text = _("Not now"),
     ok_callback = function()
       -- A sync that goes through ends the snooze; one that fails must not ask again on every book opened.
       Reminder.snooze(store, 1)
+      Log.event("offer", { step = "send" })
       self:withNetwork(function(services) self:runSync(services, { agreed = true }) end)
     end,
     -- KOReader calls it on a tap outside too
-    cancel_callback = function() Reminder.snooze(store, Reminder.snoozeDays(store)) end,
+    cancel_callback = function()
+      Reminder.snooze(store, Reminder.snoozeDays(store))
+      Log.event("offer", { step = "not_now", days = Reminder.snoozeDays(store) })
+    end,
   })
 end
 
@@ -213,6 +218,7 @@ function HardcoverApp:onReaderReady()
 end
 
 function HardcoverApp:onResume()
+  AutoWifi.note("resume")
   self:remind()
   self:offerSync()
 end

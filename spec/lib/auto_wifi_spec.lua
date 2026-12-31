@@ -2,7 +2,7 @@ local MODULES = { "device", "ffi/inkview", "ui/network/manager", "ui/uimanager",
   "hardcoveroffline/lib/auto_wifi" }
 
 describe("AutoWifi.whenConnected", function()
-  local network, shown, AutoWifi, device, power, inkview
+  local network, shown, AutoWifi, device, power, inkview, notes
 
   before_each(function()
     network = { connected = false, turned_on = 0 }
@@ -15,7 +15,11 @@ describe("AutoWifi.whenConnected", function()
     inkview = { network = 0, WiFiPower = function(on) power = on end }
     function inkview.QueryNetwork() return inkview.network end
     package.loaded["ffi/inkview"] = inkview
-    package.loaded["hardcoveroffline/lib/debug_log"] = { event = function() end }
+    notes = {}
+    package.loaded["hardcoveroffline/lib/debug_log"] = { now = function() return 0 end, since = function() return 0 end,
+      event = function(_, fields)
+        table.insert(notes, ("%s %s %s"):format(fields.step, tostring(fields.network), tostring(fields.ours)))
+      end }
     function network:turnOnWifiAndWaitForConnection(callback)
       self.turned_on = self.turned_on + 1
       if self.fails then
@@ -120,6 +124,18 @@ describe("AutoWifi.whenConnected", function()
     AutoWifi.whenConnected(function() end)
     assert.are.equal(0, network.turned_on)
     assert.are.equal("Wi-Fi is still connecting. Try again in a minute.", shown[1] and shown[1].text)
+  end)
+
+  it("journals the network state before connecting, once connected and after the release", function()
+    device.pocketbook = true
+    function network:turnOnWifiAndWaitForConnection(callback)
+      inkview.network = 0x0202
+      callback()
+    end
+    function network:disableWifi() inkview.network = 0 end
+    AutoWifi.whenConnected(function() end)
+    AutoWifi.release()
+    assert.are.same({ "connecting 0x0000 true", "connected 0x0202 true", "release 0x0000 true" }, notes)
   end)
 
   it("leaves Wi-Fi the user turned on", function()
