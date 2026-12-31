@@ -231,11 +231,6 @@ return {
 
   -- debug journal
   ["Debug journal"] = "Отладочный журнал",
-  ["Test Wi-Fi"] = "Проверить Wi-Fi",
-  ["Hardcover answered."] = "Hardcover ответил.",
-  ["Hardcover did not answer."] = "Hardcover не ответил.",
-  ["Before: %1"] = "До: %1",
-  ["After: %1"] = "После: %1",
   ["Export debug journal"] = "Экспортировать журнал",
   ["The debug journal is empty."] = "Отладочный журнал пуст.",
   ["Debug journal saved to %1"] = "Журнал сохранён: %1",

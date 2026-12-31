@@ -4,7 +4,7 @@ A KOReader plugin that keeps your reading history on the device and sends it to 
 
 It is built for e-readers that stay offline most of the time. On PocketBook, for example, KOReader cannot turn Wi-Fi on by itself, so plugins that send progress on every page turn quietly lose it. This plugin reads KOReader's own statistics instead and sends each reading day with its real date.
 
-Status: 0.4.1. It is in use on a PocketBook 634; other devices have not been tested yet. Reports from Kobo, Kindle and Android users are welcome.
+Status: 0.4.2. It is in use on a PocketBook 634; other devices have not been tested yet. Reports from Kobo, Kindle and Android users are welcome.
 
 ## Who it is for
 
