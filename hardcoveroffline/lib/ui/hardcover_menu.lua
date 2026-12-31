@@ -187,6 +187,7 @@ function HardcoverMenu:settingsItems()
       callback = function() self.settings:setMenuConfirm(not self.settings:menuConfirm()) end },
     { text = _("Debug journal"), checked_func = function() return Log.enabled() end,
       callback = function() self.settings:updateSetting("debug_log", not Log.enabled()) end },
+    { text = _("Test Wi-Fi"), callback = function() self:testWifi() end },
     { text = _("Export debug journal"), keep_menu_open = true, callback = function() self:exportDebugLog() end },
   }
   if Token:saved() then
@@ -200,6 +201,26 @@ function HardcoverMenu:settingsItems()
   table.insert(items, { text = T(_("Version %1"), table.concat(require("hardcoveroffline/lib/version"), ".")),
     enabled = false })
   return items
+end
+
+-- The Wi-Fi steps of a sync with nothing to send: connect, one read of the profile, release. For test builds.
+function HardcoverMenu:testWifi()
+  local AutoWifi = require("hardcoveroffline/lib/auto_wifi")
+  self.plugin.sync_offered = true -- as in withNetwork: no offer to send on top when Wi-Fi connects
+  Log.event("wifi_test", { step = "start" })
+  local before = AutoWifi.state()
+  AutoWifi.whenConnected(function()
+    require("ui/trapper"):wrap(function()
+      local me = require("hardcoveroffline/lib/hardcover_api"):me()
+      local released = AutoWifi.release()
+      Log.event("wifi_test", { step = "done", answered = me ~= nil, released = released })
+      UIManager:show(InfoMessage:new { text = table.concat({
+        me and _("Hardcover answered.") or _("Hardcover did not answer."),
+        released and _("Wi-Fi was on for the sync and is off again.")
+          or _("Wi-Fi was on before the sync and stays on."),
+        T(_("Before: %1"), before), T(_("After: %1"), AutoWifi.state()) }, "\n") })
+    end)
+  end)
 end
 
 local function readFile(path)

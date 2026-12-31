@@ -488,6 +488,20 @@ describe("Wi-Fi goes off with the screen it was turned on for", function()
     _G.G_reader_settings = nil
   end)
 
+  it("the Wi-Fi test, which sends nothing", function()
+    local Api = require("hardcoveroffline/lib/hardcover_api")
+    local saved, asked = rawget(Api, "me"), 0
+    Api.me = function() asked = asked + 1 return { id = 1 } end
+    local plugin = {}
+    local menu = require("hardcoveroffline/lib/ui/hardcover_menu"):new({ plugin = plugin })
+    menu:testWifi()
+    Api.me = saved
+    expect.eq(asked, 1)
+    expect.eq(plugin.sync_offered, true)
+    expect.eq(Env.connected, false)
+    _G.G_reader_settings = nil
+  end)
+
   it("the wizard with no new books", function()
     local book = decidedBook()
     App.sync(Fake:new(Fixtures.catalog({ book })))

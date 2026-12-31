@@ -26,6 +26,15 @@ local function probe(fields)
   end
 end
 
+-- The probed values as one line, for the Wi-Fi test to show on the screen.
+function AutoWifi.state()
+  local fields = {}
+  if Device:isPocketBook() then
+    probe(fields)
+  end
+  return ("%s / %s / %s"):format(tostring(fields.network), tostring(fields.netmgr), tostring(fields.eth0))
+end
+
 -- One «wifi» line of the debug journal.
 function AutoWifi.note(step, fields)
   fields = fields or {}
