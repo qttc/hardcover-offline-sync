@@ -65,7 +65,7 @@ The plugin can live next to the original hardcoverapp.koplugin: it has its own m
 
 1. While you read, KOReader records page turns in its statistics database; the plugin writes nothing on page turns.
 2. When you close a book or the reader goes to sleep, the plugin turns those statistics into reading days and adds them to its local journal, next to your status, date and rating changes. A day that does not reach a new page of the Hardcover edition is marked as such right away. Tools → Hardcover → Sync now shows what the next sync will send before it starts.
-3. When Wi-Fi connects, when you open a book or wake the reader with Wi-Fi on, or when you tap Sync now, it asks whether to send the unsent reading. It also asks when a finished book closes. «Not now» keeps it and the reminder quiet until tomorrow.
+3. When Wi-Fi connects, when you open a book or wake the reader with Wi-Fi on, or when you tap Sync now, it asks whether to send the unsent reading. It also asks when a finished book closes. «Not now» keeps it and the reminder quiet for a week (Settings → Ask again after «Not now»). After the first sync only books you have already been through are sent; new ones wait in the wizard.
 4. Records go out book by book in order, about one request per second, each with its original date. Hardcover already having the same or newer data means the record is skipped, not duplicated.
 5. Anything that fails stays in the journal and goes with the next sync; books that need a decision from you appear in Needs attention.
 

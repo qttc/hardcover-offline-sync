@@ -47,6 +47,10 @@ for _, name in ipairs({ "show", "close", "setDirty", "forceRePaint", "nextTick" 
   UIManager[name] = function() end
 end
 
+function UIManager:tickAfterNext(fn)
+  fn()
+end
+
 function Env.drain()
   local clock = Env.clock
   while #clock.queue > 0 do
@@ -83,6 +87,10 @@ function NetworkMgr:isConnected()
 end
 
 function NetworkMgr:isOnline()
+  return Env.connected
+end
+
+function NetworkMgr:isWifiOn()
   return Env.connected
 end
 

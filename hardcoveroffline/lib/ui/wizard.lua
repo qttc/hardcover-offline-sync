@@ -89,6 +89,7 @@ function Wizard:load(on_nothing_new)
   elseif on_nothing_new then
     on_nothing_new()
   else
+    AutoWifi.release()
     UIManager:show(InfoMessage:new { text = _("No new books: everything is sorted out.") })
   end
 end
@@ -116,7 +117,7 @@ end
 -- handing_over: the send goes on in the sync screen, which releases Wi-Fi when it is done.
 function Wizard:close(handing_over)
   if not handing_over then
-    AutoWifi.release()
+    AutoWifi.releaseAfterRepaint()
   end
   local current = self.current
   self.current = nil

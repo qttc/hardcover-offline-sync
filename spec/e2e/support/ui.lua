@@ -31,6 +31,7 @@ function Ui.load()
   if not loaded then
     local page = stubModule()
     page.fullWidth = function() return 1072 end
+    page.contentWidth = page.fullWidth
     package.loaded["hardcoveroffline/lib/ui/page"] = page
     package.loaded["ffi/utf8proc"] = { uppercase_dumb = string.upper }
     package.loaded["hardcoveroffline/lib/ui/book_card"] = stubModule()
@@ -44,6 +45,7 @@ function Ui.load()
         menu = require("hardcoveroffline/lib/ui/hardcover_menu"),
         book_page = require("hardcoveroffline/lib/ui/book_page"),
         pending = require("hardcoveroffline/lib/ui/pending"),
+        sign_in = require("hardcoveroffline/lib/ui/sign_in"),
         match_pickers = require("hardcoveroffline/lib/ui/match_pickers"),
       }
     end)

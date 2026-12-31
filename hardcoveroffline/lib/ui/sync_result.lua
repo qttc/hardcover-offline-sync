@@ -27,8 +27,12 @@ function SyncResult.case(result, books, conflicts)
 end
 
 -- Only the lines that say something: a count of 0 is left out, and so is Wi-Fi after a dropped connection.
-function SyncResult.footerLines(result, wifi)
+function SyncResult.footerLines(result, wifi, new_books)
   local lines = {}
+  if new_books > 0 then
+    table.insert(lines, _.plural(new_books, "%1 new book is waiting in the wizard.",
+      "%1 new books are waiting in the wizard."))
+  end
   if result.skipped > 0 then
     table.insert(lines, _("Some of it was already on Hardcover and was left as is."))
   end
@@ -304,7 +308,8 @@ function SyncResult.page(o)
   self.waiting = case == "interrupted" and o.store:pendingSummary() or nil
   local data_ms = Log.since(started)
   local page = Plate.page { title = _("Sync"), body = self[case](self), buttons = self:buttons(case),
-    footer = Plate.footer(SyncResult.footerLines(o.result, o.wifi), self.width), close_callback = o.on_close }
+    footer = Plate.footer(SyncResult.footerLines(o.result, o.wifi, o.store:newBookCount()), self.width),
+    close_callback = o.on_close }
   local ms = Log.since(started)
   Log.event("sync_result", { run_id = run_id, case = case, books = #self.books, data_ms = data_ms,
     build_ms = ms - data_ms, ms = ms })

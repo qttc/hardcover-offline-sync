@@ -1,19 +1,26 @@
-local MODULES = { "device", "ffi/inkview", "ui/network/manager", "ui/uimanager", "ui/widget/infomessage", "hardcoveroffline/lib/l10n",
+local MODULES = { "device", "ffi/inkview", "ui/network/manager", "ui/uimanager", "ui/widget/infomessage", "hardcoveroffline/lib/debug_log", "hardcoveroffline/lib/l10n",
   "hardcoveroffline/lib/auto_wifi" }
 
 describe("AutoWifi.whenConnected", function()
-  local network, shown, AutoWifi, device, power
+  local network, shown, AutoWifi, device, power, inkview
 
   before_each(function()
     network = { connected = false, turned_on = 0 }
     function network:isConnected() return self.connected end
+    function network:isWifiOn() return false end
     function network:disableWifi() self.connected = false end
     device, power = { pocketbook = false }, nil
     function device:isPocketBook() return self.pocketbook end
     package.loaded["device"] = device
-    package.loaded["ffi/inkview"] = { WiFiPower = function(on) power = on end }
+    inkview = { network = 0, WiFiPower = function(on) power = on end }
+    function inkview.QueryNetwork() return inkview.network end
+    package.loaded["ffi/inkview"] = inkview
+    package.loaded["hardcoveroffline/lib/debug_log"] = { event = function() end }
     function network:turnOnWifiAndWaitForConnection(callback)
       self.turned_on = self.turned_on + 1
+      if self.fails then
+        return self.connecting
+      end
       callback()
     end
     shown = {}
@@ -21,7 +28,7 @@ describe("AutoWifi.whenConnected", function()
     function _G.G_reader_settings:isTrue(key) return key == "airplanemode" and self.airplane end
     package.loaded["ui/network/manager"] = network
     package.loaded["ui/uimanager"] = { show = function(_, widget) table.insert(shown, widget) end }
-    package.loaded["ui/widget/infomessage"] = { new = function(_, o) return o end }
+    package.loaded["ui/widget/infomessage"] = { new = function(_, o) return o end, onCloseWidget = function() end }
     AutoWifi = require("hardcoveroffline/lib/auto_wifi")
   end)
 
@@ -63,6 +70,56 @@ describe("AutoWifi.whenConnected", function()
     assert.is_false(network.connected)
     assert.are.equal(0, power)
     assert.is_false(AutoWifi.release(), "only once")
+  end)
+
+  it("leaves on the user's Wi-Fi whose connection was lost in sleep", function()
+    device.pocketbook, inkview.network = true, 0x0002
+    local runs = 0
+    AutoWifi.whenConnected(function() runs = runs + 1 end)
+    assert.are.equal(1, runs)
+    assert.is_false(AutoWifi.release())
+    assert.is_nil(power)
+  end)
+
+  it("does not take the user's Wi-Fi over after a failed reconnect", function()
+    device.pocketbook, inkview.network, network.fails, network.connecting = true, 0x0002, true, {}
+    AutoWifi.whenConnected(function() end)
+    network.fails = false
+    AutoWifi.whenConnected(function() end)
+    assert.is_false(AutoWifi.release())
+    assert.is_nil(power)
+  end)
+
+  it("turns off its own Wi-Fi when only Bluetooth was on before", function()
+    device.pocketbook, inkview.network = true, 0x0101
+    AutoWifi.whenConnected(function() end)
+    assert.is_true(AutoWifi.release())
+  end)
+
+  it("still turns off its own Wi-Fi after a reconnect", function()
+    AutoWifi.whenConnected(function() end)
+    device.pocketbook, inkview.network, network.connected = true, 0x0002, false
+    AutoWifi.whenConnected(function() end)
+    assert.is_true(AutoWifi.release())
+  end)
+
+  it("powers the radio off when the connection failed, not when its message was dismissed", function()
+    device.pocketbook, network.fails, network.connecting = true, true, {}
+    AutoWifi.whenConnected(function() end)
+    network.pending_connection = true
+    network.connecting:onCloseWidget()
+    assert.is_nil(power, "dismissed: KOReader still connects")
+    network.pending_connection = false
+    network.connecting:onCloseWidget()
+    assert.are.equal(0, power)
+    assert.is_false(AutoWifi.release())
+  end)
+
+  it("answers a tap while an earlier attempt still connects", function()
+    network.pending_connection = true
+    AutoWifi.whenConnected(function() end)
+    assert.are.equal(0, network.turned_on)
+    assert.are.equal("Wi-Fi is still connecting. Try again in a minute.", shown[1] and shown[1].text)
   end)
 
   it("leaves Wi-Fi the user turned on", function()

@@ -53,8 +53,10 @@ function BookCard:init()
 end
 
 -- Outside the wizard (attention list, book page) one button decides and closes the card.
-function BookCard.open(services, book, on_saved)
+-- on_closed runs however the card goes, saved or not.
+function BookCard.open(services, book, on_saved, on_closed)
   UIManager:show(BookCard:new { store = services.store, matcher = services.matcher, book = book, next_text = _("Save"),
+    on_closed = on_closed,
     on_next = function(card)
       services.planner:decide(book.id, CardDraft.decision(card.draft))
       UIManager:close(card, "full")
@@ -62,6 +64,13 @@ function BookCard.open(services, book, on_saved)
         on_saved()
       end
     end }, "full")
+end
+
+function BookCard:onCloseWidget()
+  Page.onCloseWidget(self)
+  if self.on_closed then
+    self.on_closed()
+  end
 end
 
 -- After a new match: the header (volume line) and the rows change together.

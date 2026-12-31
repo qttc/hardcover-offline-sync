@@ -154,6 +154,8 @@ function HardcoverMenu:settingsItems()
     self:daysItem("stale_days", DEFAULT_STALE_DAYS, _("Abandoned threshold: %1"), _("Abandoned threshold, days")),
     self:daysItem("reminder_days", require("hardcoveroffline/lib/reminder").DEFAULT_DAYS,
       _("Remind to sync after: %1"), _("Remind to sync after, days")),
+    self:daysItem("snooze_days", require("hardcoveroffline/lib/reminder").DEFAULT_SNOOZE_DAYS,
+      _("Ask again after «Not now»: %1"), _("Ask again after «Not now», days"), 1),
     { text = _("Visibility on Hardcover"), sub_item_table_func = function() return self:privacyItems() end },
     { text = _("Confirm status changes"),
       checked_func = function() return self.settings:menuConfirm() end,
@@ -200,7 +202,7 @@ function HardcoverMenu:exportDebugLog()
 end
 
 -- A threshold in days kept in the store's meta, set with a spinner; label has %1 for «30 days».
-function HardcoverMenu:daysItem(key, default, label, title)
+function HardcoverMenu:daysItem(key, default, label, title, min)
   local store = self:store()
   local function days()
     return tonumber(store:meta(key)) or default
@@ -210,7 +212,7 @@ function HardcoverMenu:daysItem(key, default, label, title)
     keep_menu_open = true,
     callback = function(menu_instance)
       UIManager:show(SpinWidget:new {
-        value = days(), value_min = 7, value_max = 365, value_step = 1, value_hold_step = 30,
+        value = days(), value_min = min or 7, value_max = 365, value_step = 1, value_hold_step = 30,
         ok_text = _("Save"), title_text = title,
         callback = function(spin)
           store:meta(key, spin.value)

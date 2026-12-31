@@ -44,7 +44,7 @@ local function expectSilent(book_id, result)
   for _, line in ipairs(ui.book_page.footerLines({ pending = Store:bookPending(book_id) })) do
     table.insert(screens, line)
   end
-  for _, line in ipairs(result and require("hardcoveroffline/lib/ui/sync_result").footerLines(result) or {}) do
+  for _, line in ipairs(result and require("hardcoveroffline/lib/ui/sync_result").footerLines(result, nil, 0) or {}) do
     table.insert(screens, line)
   end
   expect.ok(#screens > 0, "the screens were read")

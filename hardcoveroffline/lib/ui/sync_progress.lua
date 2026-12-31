@@ -28,20 +28,25 @@ function SyncProgress.showError(err)
 end
 
 -- opts.agreed: the user said yes before the plan, no second ask.
--- Building reads the shelf on Hardcover, so it runs inside Trapper.
+-- The connection may be gone by now: the wizard's cards take minutes, and the sync result opens Needs attention
+-- after Wi-Fi went off.
 function SyncProgress:confirmAndRun(opts)
-  opts = opts or {}
-  Trapper:wrap(function()
-    -- A plan built moments ago with no decision since (the wizard found nothing new) is reused: one shelf read less.
-    local Planner = require("hardcoveroffline/lib/sync/planner")
-    if not (opts.reuse_fresh and Planner.shelfFresh()) then
-      local summary, err = self.planner:build()
-      if not summary then
-        return SyncProgress.showError(err)
-      end
-    end
-    self:confirm(opts.agreed)
+  AutoWifi.whenConnected(function()
+    Trapper:wrap(function() self:buildAndConfirm(opts or {}) end)
   end)
+end
+
+-- Building reads the shelf on Hardcover, so it runs inside Trapper.
+function SyncProgress:buildAndConfirm(opts)
+  -- A plan built moments ago with no decision since (the wizard found nothing new) is reused: one shelf read less.
+  local Planner = require("hardcoveroffline/lib/sync/planner")
+  if not (opts.reuse_fresh and Planner.shelfFresh()) then
+    local summary, err = self.planner:build()
+    if not summary then
+      return SyncProgress.showError(err)
+    end
+  end
+  self:confirm(opts.agreed)
 end
 
 function SyncProgress:confirm(agreed)

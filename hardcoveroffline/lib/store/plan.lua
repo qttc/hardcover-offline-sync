@@ -286,6 +286,11 @@ function Plan:settledMd5s()
   return settled
 end
 
+-- Books still without a decision, as the last plan left them. The ones without a match are in attention.
+function Plan:newBookCount()
+  return self.queryRow("SELECT count(*) AS n FROM plan_item WHERE state IN ('new', 'matched')").n
+end
+
 -- Books the wizard still has to show, most recently opened first.
 -- all: every book with a plan item, for «Wizard» opened from the menu to go over the books again.
 function Plan:reviewItems(all)

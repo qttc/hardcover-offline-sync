@@ -1,5 +1,6 @@
 local UIManager = require("ui/uimanager")
 
+local AutoWifi = require("hardcoveroffline/lib/auto_wifi")
 local _ = require("hardcoveroffline/lib/l10n")
 local BookCard = require("hardcoveroffline/lib/ui/book_card")
 local Page = require("hardcoveroffline/lib/ui/page")
@@ -36,7 +37,10 @@ end
 function Attention:show()
   local items, subtitle = self:items()
   self.menu = Page.list { title = _("Needs attention"), subtitle = subtitle, items = items,
-    close_callback = function() self.menu = nil end }
+    close_callback = function()
+      self.menu = nil
+      AutoWifi.releaseAfterRepaint()
+    end }
   UIManager:show(self.menu)
 end
 
