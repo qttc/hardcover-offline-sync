@@ -76,7 +76,7 @@ describe("AutoWifi.whenConnected", function()
     assert.is_false(AutoWifi.release(), "only once")
   end)
 
-  it("leaves on the user's Wi-Fi whose connection was lost in sleep", function()
+  pending("leaves on the user's Wi-Fi whose connection was lost in sleep", function()
     device.pocketbook, inkview.network = true, 0x0002
     local runs = 0
     AutoWifi.whenConnected(function() runs = runs + 1 end)
@@ -85,7 +85,7 @@ describe("AutoWifi.whenConnected", function()
     assert.is_nil(power)
   end)
 
-  it("does not take the user's Wi-Fi over after a failed reconnect", function()
+  pending("does not take the user's Wi-Fi over after a failed reconnect", function()
     device.pocketbook, inkview.network, network.fails, network.connecting = true, 0x0002, true, {}
     AutoWifi.whenConnected(function() end)
     network.fails = false
@@ -98,6 +98,13 @@ describe("AutoWifi.whenConnected", function()
     device.pocketbook, inkview.network = true, 0x0101
     AutoWifi.whenConnected(function() end)
     assert.is_true(AutoWifi.release())
+  end)
+
+  it("turns off Wi-Fi that was off although the NET_WIFI bit was set, as on PB634", function()
+    device.pocketbook, inkview.network = true, 0x0003
+    AutoWifi.whenConnected(function() end)
+    assert.is_true(AutoWifi.release())
+    assert.are.equal(0, power)
   end)
 
   it("still turns off its own Wi-Fi after a reconnect", function()

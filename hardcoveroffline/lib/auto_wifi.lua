@@ -6,17 +6,32 @@ local UIManager = require("ui/uimanager")
 local _ = require("hardcoveroffline/lib/l10n")
 local Log = require("hardcoveroffline/lib/debug_log")
 
-local NET_WIFI = 0x0002 -- inkview.h of the PocketBook SDK: Wi-Fi is on, connected or not
-
 -- turned_on: this plugin turned Wi-Fi on for the current action; release() turns it off again when it is over.
 local AutoWifi = { turned_on = false }
 
--- One «wifi» line of the debug journal. network is QueryNetwork() as the device gives it: isUsersWifiOn relies on it.
+-- What may tell «on without a connection» from «off» on PocketBook, for the journal only until a device run shows
+-- which one does. NetMgrStatus is in the SDK header but not in KOReader's, and may be missing from the firmware.
+local function probe(fields)
+  local inkview = require("ffi/inkview")
+  fields.network = ("0x%04x"):format(inkview.QueryNetwork())
+  local ok, status = pcall(function()
+    require("ffi").cdef("int NetMgrStatus(void);")
+    return tonumber(inkview.NetMgrStatus())
+  end)
+  fields.netmgr = ok and status or "none"
+  local file = io.open("/sys/class/net/eth0/operstate")
+  fields.eth0 = file and file:read("*l") or "none"
+  if file then
+    file:close()
+  end
+end
+
+-- One «wifi» line of the debug journal.
 function AutoWifi.note(step, fields)
   fields = fields or {}
   fields.step = step
   if Device:isPocketBook() then
-    fields.network = ("0x%04x"):format(require("ffi/inkview").QueryNetwork())
+    probe(fields)
   end
   Log.event("wifi", fields)
 end
@@ -29,14 +44,11 @@ local function powerOffRadio()
   end
 end
 
--- Before the plugin connects: is the user's Wi-Fi on, only without a connection (sleep drops it)? KOReader's
--- isWifiOn means a connection on PocketBook, and its cached state misses what was switched outside KOReader.
+-- Before the plugin connects: is the user's Wi-Fi on, only without a connection (sleep drops it)? PocketBook gives no
+-- known answer: the NET_WIFI bit of QueryNetwork() is set with Wi-Fi off too (PB634, 31.12.2026). Until there is one,
+-- Wi-Fi the plugin had to connect counts as its own: turned off once too often costs a tap, left on costs the battery.
 local function isUsersWifiOn()
-  if not Device:isPocketBook() then
-    return NetworkMgr:isWifiOn()
-  end
-  local network = require("ffi/inkview").QueryNetwork()
-  return math.floor(network / NET_WIFI) % 2 == 1
+  return not Device:isPocketBook() and NetworkMgr:isWifiOn()
 end
 
 -- KOReader closes its «Connecting…» message with the attempt still pending on success and already dropped on failure.

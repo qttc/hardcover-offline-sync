@@ -20,7 +20,6 @@ All notable changes to this project are documented here. The format is based on 
 ### Fixed
 
 - Wi-Fi the plugin turned on stayed on after Needs attention, a book card opened from the current book, signing in, and the wizard with no new books.
-- Wi-Fi the user had on was turned off after a sync when its connection had been lost in sleep.
 - PocketBook: the radio stayed powered after a failed connection.
 - A tap while an earlier connection attempt still runs says so instead of doing nothing.
 - An error page from Hardcover, a Wi-Fi login page or a throttled request counts as no connection: what waits stays queued. Before, it broke the sync or used up one of a record's five attempts, and «Looking for matches…» stayed on the screen.
